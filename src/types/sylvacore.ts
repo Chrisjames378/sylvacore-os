@@ -189,9 +189,10 @@ export interface LinzSiteDossier {
 }
 
 export interface AiStatusResponse {
-  provider: "openai";
+  provider: "openai" | "google-gemini";
   configured: boolean;
   fallbackConfigured: boolean;
+  geminiConfigured: boolean;
   keyFingerprint: string | null;
   orgConfigured: boolean;
   projectConfigured: boolean;
