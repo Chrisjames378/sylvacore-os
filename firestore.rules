@@ -1,0 +1,271 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Hardened Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == "chris.james378@gmail.com"
+      );
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'preferredView', 'preferredCurrency', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'preferredView', 'preferredCurrency', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.preferredView in ['investor', 'kaitiaki', 'engineer']
+        && data.preferredCurrency in ['NZD', 'USD', 'AUD', 'EUR']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPluginList(listData) {
+      return listData is list
+        && listData.size() <= 6
+        && listData.hasOnly(['P01', 'P02', 'P03', 'P04', 'P05', 'P06']);
+    }
+
+    function isValidPillarMap(alloc) {
+      return alloc is map
+        && alloc.keys().hasAll([
+          'pukekohe-rovers',
+          'living-bioclinic',
+          'kaitiaki-currency',
+          'living-housing',
+          'subterranean-transit',
+          'agro-biofoundry'
+        ])
+        && alloc.keys().hasOnly([
+          'pukekohe-rovers',
+          'living-bioclinic',
+          'kaitiaki-currency',
+          'living-housing',
+          'subterranean-transit',
+          'agro-biofoundry'
+        ])
+        && alloc['pukekohe-rovers'] is number && alloc['pukekohe-rovers'] >= 0 && alloc['pukekohe-rovers'] <= 100
+        && alloc['living-bioclinic'] is number && alloc['living-bioclinic'] >= 0 && alloc['living-bioclinic'] <= 100
+        && alloc['kaitiaki-currency'] is number && alloc['kaitiaki-currency'] >= 0 && alloc['kaitiaki-currency'] <= 100
+        && alloc['living-housing'] is number && alloc['living-housing'] >= 0 && alloc['living-housing'] <= 100
+        && alloc['subterranean-transit'] is number && alloc['subterranean-transit'] >= 0 && alloc['subterranean-transit'] <= 100
+        && alloc['agro-biofoundry'] is number && alloc['agro-biofoundry'] >= 0 && alloc['agro-biofoundry'] <= 100;
+    }
+
+    function isValidScenario(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'nzuPrice', 'nzuEscalationPct', 'biodiversityMultiplier',
+          'resourceEscalationPct', 'hectares', 'discountRatePct', 'enableBiodiversityUplift',
+          'enableAquiferCredits', 'enablePhytomining', 'activePluginIds', 'pillarAllocation',
+          'projected50YrGrossNzd', 'projectedNetNpvNzd', 'projectedIrrPct', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'nzuPrice', 'nzuEscalationPct', 'biodiversityMultiplier',
+          'resourceEscalationPct', 'hectares', 'discountRatePct', 'enableBiodiversityUplift',
+          'enableAquiferCredits', 'enablePhytomining', 'activePluginIds', 'pillarAllocation',
+          'projected50YrGrossNzd', 'projectedNetNpvNzd', 'projectedIrrPct', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.nzuPrice is number && data.nzuPrice >= 1 && data.nzuPrice <= 1000
+        && data.nzuEscalationPct is number && data.nzuEscalationPct >= 0 && data.nzuEscalationPct <= 15
+        && data.biodiversityMultiplier is number && data.biodiversityMultiplier >= 1 && data.biodiversityMultiplier <= 3
+        && data.resourceEscalationPct is number && data.resourceEscalationPct >= 0 && data.resourceEscalationPct <= 15
+        && data.hectares is number && data.hectares >= 1 && data.hectares <= 100000
+        && data.discountRatePct is number && data.discountRatePct >= 0.5 && data.discountRatePct <= 25
+        && data.enableBiodiversityUplift is bool
+        && data.enableAquiferCredits is bool
+        && data.enablePhytomining is bool
+        && isValidPluginList(data.activePluginIds)
+        && isValidPillarMap(data.pillarAllocation)
+        && data.projected50YrGrossNzd is number
+        && data.projectedNetNpvNzd is number
+        && data.projectedIrrPct is number
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTranche(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'instrument', 'principalNzd', 'couponRatePct',
+          'tenorYears', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'instrument', 'principalNzd', 'couponRatePct',
+          'tenorYears', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && data.instrument in ['equity', 'green_bond', 'carbon_forward', 'kaitiaki_grant']
+        && data.principalNzd is number && data.principalNzd > 0 && data.principalNzd <= 10000000000
+        && data.couponRatePct is number && data.couponRatePct >= 0 && data.couponRatePct <= 25
+        && data.tenorYears is number && data.tenorYears >= 1 && data.tenorYears <= 50
+        && data.status in ['committed', 'drawn', 'settled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLedgerTx(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'referenceCode', 'stream', 'direction', 'units', 'unitLabel',
+          'amountNzd', 'status', 'counterparty', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'referenceCode', 'stream', 'direction', 'units', 'unitLabel',
+          'amountNzd', 'status', 'counterparty', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.referenceCode is string && data.referenceCode.size() >= 1 && data.referenceCode.size() <= 40
+        && data.stream in ['nzu_carbon', 'biodiversity_uplift', 'waikato_aquifer', 'phytomining', 'tranche_drawdown']
+        && data.direction in ['credit', 'debit']
+        && data.units is number && data.units > 0 && data.units <= 1000000000
+        && data.unitLabel is string && data.unitLabel.size() >= 1 && data.unitLabel.size() <= 24
+        && data.amountNzd is number && data.amountNzd > 0 && data.amountNzd <= 10000000000
+        && data.status in ['pending', 'settled']
+        && data.counterparty is string && data.counterparty.size() >= 1 && data.counterparty.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // User Profile (PII isolated to owner or admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerified()
+        && (isOwner(userId) || isAdmin())
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredView', 'preferredCurrency', 'updatedAt']);
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // Saved ROI Scenarios
+      match /scenarios/{scenarioId} {
+        allow get: if isValidId(userId) && isValidId(scenarioId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+        allow create: if isValidId(userId) && isValidId(scenarioId)
+          && isVerified()
+          && isOwner(userId)
+          && isValidScenario(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(scenarioId)
+          && isVerified()
+          && (isOwner(userId) || isAdmin())
+          && isValidScenario(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'nzuPrice', 'nzuEscalationPct', 'biodiversityMultiplier',
+            'resourceEscalationPct', 'hectares', 'discountRatePct', 'enableBiodiversityUplift',
+            'enableAquiferCredits', 'enablePhytomining', 'activePluginIds', 'pillarAllocation',
+            'projected50YrGrossNzd', 'projectedNetNpvNzd', 'projectedIrrPct', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(scenarioId) && isVerified() && (isOwner(userId) || isAdmin());
+      }
+
+      // Capital Tranches
+      match /tranches/{trancheId} {
+        allow get: if isValidId(userId) && isValidId(trancheId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+        allow create: if isValidId(userId) && isValidId(trancheId)
+          && isVerified()
+          && isOwner(userId)
+          && isValidTranche(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(trancheId)
+          && isVerified()
+          && isValidTranche(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isOwner(userId)
+              && existing().status != 'settled'
+              && (
+                (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                  && ((existing().status == 'committed' && incoming().status in ['drawn', 'settled']) ||
+                      (existing().status == 'drawn' && incoming().status == 'settled')))
+                ||
+                (incoming().diff(existing()).affectedKeys().hasOnly(['title', 'couponRatePct', 'tenorYears', 'updatedAt']))
+              )
+            )
+          );
+        allow delete: if isValidId(userId) && isValidId(trancheId) && isVerified()
+          && (isAdmin() || (isOwner(userId) && existing().status != 'settled'));
+      }
+
+      // Financial Settlement Ledger
+      match /ledger/{txId} {
+        allow get: if isValidId(userId) && isValidId(txId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+        allow create: if isValidId(userId) && isValidId(txId)
+          && isVerified()
+          && isOwner(userId)
+          && isValidLedgerTx(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(txId)
+          && isVerified()
+          && isValidLedgerTx(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isOwner(userId)
+              && existing().status == 'pending'
+              && incoming().status == 'settled'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(userId) && isValidId(txId) && isVerified()
+          && (isAdmin() || (isOwner(userId) && existing().status == 'pending'));
+      }
+    }
+  }
+}

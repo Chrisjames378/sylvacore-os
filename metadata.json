@@ -1,0 +1,6 @@
+{
+  "name": "SylvaCore",
+  "description": "Aotearoa Living Infrastructure Showcase, December 2026 NZ ETS 50-Year ROI Engine, and 12-Agent Neuro-Symbolic Bio-OS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

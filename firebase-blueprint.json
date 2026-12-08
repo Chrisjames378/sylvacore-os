@@ -1,0 +1,230 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated stakeholder profile storing preferred view perspective and underwriting currency.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "preferredView": {
+          "type": "string",
+          "enum": ["investor", "kaitiaki", "engineer"]
+        },
+        "preferredCurrency": {
+          "type": "string",
+          "enum": ["NZD", "USD", "AUD", "EUR"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "preferredView", "preferredCurrency", "createdAt", "updatedAt"]
+    },
+    "SavedScenario": {
+      "title": "SavedScenario",
+      "description": "Saved 50-year NZ ETS ROI scenario configuration and computed headline metrics.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "nzuPrice": { "type": "number" },
+        "nzuEscalationPct": { "type": "number" },
+        "biodiversityMultiplier": { "type": "number" },
+        "resourceEscalationPct": { "type": "number" },
+        "hectares": { "type": "number" },
+        "discountRatePct": { "type": "number" },
+        "enableBiodiversityUplift": { "type": "boolean" },
+        "enableAquiferCredits": { "type": "boolean" },
+        "enablePhytomining": { "type": "boolean" },
+        "activePluginIds": {
+          "type": "array",
+          "description": "Up to 6 active yield plugin IDs."
+        },
+        "pillarAllocation": {
+          "type": "object",
+          "description": "Percentage weight across the 6 pillars."
+        },
+        "projected50YrGrossNzd": { "type": "number" },
+        "projectedNetNpvNzd": { "type": "number" },
+        "projectedIrrPct": { "type": "number" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "nzuPrice",
+        "nzuEscalationPct",
+        "biodiversityMultiplier",
+        "resourceEscalationPct",
+        "hectares",
+        "discountRatePct",
+        "enableBiodiversityUplift",
+        "enableAquiferCredits",
+        "enablePhytomining",
+        "activePluginIds",
+        "pillarAllocation",
+        "projected50YrGrossNzd",
+        "projectedNetNpvNzd",
+        "projectedIrrPct",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CapitalTranche": {
+      "title": "CapitalTranche",
+      "description": "Committed financial capital facility (equity, green bond, carbon forward, or kaitiaki grant).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "instrument": {
+          "type": "string",
+          "enum": ["equity", "green_bond", "carbon_forward", "kaitiaki_grant"]
+        },
+        "principalNzd": { "type": "number" },
+        "couponRatePct": { "type": "number" },
+        "tenorYears": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": ["committed", "drawn", "settled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "instrument",
+        "principalNzd",
+        "couponRatePct",
+        "tenorYears",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SettlementTransaction": {
+      "title": "SettlementTransaction",
+      "description": "Verified financial clearing entry for NZU carbon units, biodiversity uplift, aquifer credits, phytomining, or tranche drawdowns.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "referenceCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "stream": {
+          "type": "string",
+          "enum": ["nzu_carbon", "biodiversity_uplift", "waikato_aquifer", "phytomining", "tranche_drawdown"]
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["credit", "debit"]
+        },
+        "units": { "type": "number" },
+        "unitLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "amountNzd": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "settled"]
+        },
+        "counterparty": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "referenceCode",
+        "stream",
+        "direction",
+        "units",
+        "unitLabel",
+        "amountNzd",
+        "status",
+        "counterparty",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private stakeholder profile preferences."
+    },
+    "/users/{userId}/scenarios/{scenarioId}": {
+      "schema": { "$ref": "#/entities/SavedScenario" },
+      "description": "User-saved 50-year ROI forecasting scenarios."
+    },
+    "/users/{userId}/tranches/{trancheId}": {
+      "schema": { "$ref": "#/entities/CapitalTranche" },
+      "description": "User-committed project finance tranches."
+    },
+    "/users/{userId}/ledger/{txId}": {
+      "schema": { "$ref": "#/entities/SettlementTransaction" },
+      "description": "User-scoped NZU and ecological revenue settlement ledger."
+    }
+  }
+}
