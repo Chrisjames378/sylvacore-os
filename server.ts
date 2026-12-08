@@ -799,7 +799,13 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error("Failed to start SylvaCore server:", err);
-  process.exit(1);
-});
+// Vercel imports this Express app through api/[...path].ts. Do not bind a
+// listening socket inside a serverless function; keep the local dev/start path.
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error("Failed to start SylvaCore server:", err);
+    process.exit(1);
+  });
+}
+
+export default app;
