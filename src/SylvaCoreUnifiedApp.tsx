@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   ArrowUpRight,
@@ -41,8 +41,26 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { auth, db, googleProvider, handleFirestoreError, OperationType, testFirestoreConnection } from "./firebase";
-import { AotearoaSiteMap } from "./components/AotearoaSiteMap";
-import { FinancialIntegrationPanel } from "./components/FinancialIntegrationPanel";
+const AotearoaSiteMap = lazy(() =>
+  import("./components/AotearoaSiteMap").then((module) => ({ default: module.AotearoaSiteMap }))
+);
+const FinancialIntegrationPanel = lazy(() =>
+  import("./components/FinancialIntegrationPanel").then((module) => ({ default: module.FinancialIntegrationPanel }))
+);
+const PayPalSubscriptionPanel = lazy(() =>
+  import("./components/PayPalSubscriptionPanel").then((module) => ({ default: module.PayPalSubscriptionPanel }))
+);
+const SupabaseIntegrationPanel = lazy(() =>
+  import("./components/SupabaseIntegrationPanel").then((module) => ({ default: module.SupabaseIntegrationPanel }))
+);
+const IntegrationReadinessPanel = lazy(() =>
+  import("./components/IntegrationReadinessPanel").then((module) => ({ default: module.IntegrationReadinessPanel }))
+);
+const PANEL_FALLBACK = (
+  <div className="rounded-xl border border-[#DCE2DD] bg-white/80 p-6 text-sm text-[#526358]" role="status">
+    Loading SylvaCore module…
+  </div>
+);
 import {
   CRISIS_PROFILES,
   CURRENCY_CONFIG,
@@ -788,6 +806,28 @@ export default function SylvaCoreUnifiedApp() {
     await signOut(auth);
   };
 
+  const recordSupabaseEvent = async (
+    eventType: "scenario_saved" | "workspace_snapshot",
+    payload: Record<string, unknown>
+  ) => {
+    if (!user) return;
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch("/api/supabase/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ eventType, payload }),
+      });
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error || `Supabase event mirror failed (HTTP ${response.status}).`);
+      }
+    } catch (error) {
+      // Firestore remains the primary transactional store; telemetry mirroring is best-effort.
+      console.warn("SylvaCore Supabase event mirror unavailable:", error);
+    }
+  };
+
   const handleSaveScenario = async (name: string) => {
     const payload: Omit<SavedScenarioDoc, "id"> = {
       ownerId: user?.uid ?? "draft",
@@ -815,10 +855,16 @@ export default function SylvaCoreUnifiedApp() {
 
     const colPath = `users/${user.uid}/scenarios`;
     try {
-      await addDoc(collection(db, colPath), {
+      const savedScenario = await addDoc(collection(db, colPath), {
         ...payload,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
+      });
+      await recordSupabaseEvent("scenario_saved", {
+        scenarioId: savedScenario.id,
+        scenarioName: payload.name,
+        hectares: payload.hectares,
+        activePluginCount: payload.activePluginIds.length,
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, colPath);
@@ -874,12 +920,18 @@ export default function SylvaCoreUnifiedApp() {
     }
     const colPath = `users/${user.uid}/tranches`;
     try {
-      await addDoc(collection(db, colPath), {
+      const createdTranche = await addDoc(collection(db, colPath), {
         ownerId: user.uid,
         ...input,
         status: "committed",
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
+      });
+      await recordSupabaseEvent("workspace_snapshot", {
+        entity: "capital_tranche",
+        operation: "created",
+        recordId: createdTranche.id,
+        instrument: input.instrument,
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, colPath);
@@ -941,12 +993,19 @@ export default function SylvaCoreUnifiedApp() {
     }
     const colPath = `users/${user.uid}/ledger`;
     try {
-      await addDoc(collection(db, colPath), {
+      const createdLedgerEntry = await addDoc(collection(db, colPath), {
         ownerId: user.uid,
         ...input,
         status: "pending",
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
+      });
+      await recordSupabaseEvent("workspace_snapshot", {
+        entity: "ledger_entry",
+        operation: "created",
+        recordId: createdLedgerEntry.id,
+        stream: input.stream,
+        direction: input.direction,
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, colPath);
@@ -1148,7 +1207,7 @@ export default function SylvaCoreUnifiedApp() {
   );
 
   return (
-    <div className="min-h-screen bg-[#F6F8F6] text-[#101813] flex flex-col">
+    <div className="sylvacore-shell min-h-screen text-[#101813] flex flex-col">
       {/* Strict 3-Zone Top Bar Contract */}
       <header className="sticky top-0 z-30 bg-[#F6F8F6]/95 backdrop-blur-sm border-b border-[#DCE2DD]">
         <div className="max-w-[1360px] mx-auto px-6 h-16 flex items-center justify-between gap-8">
@@ -1189,6 +1248,13 @@ export default function SylvaCoreUnifiedApp() {
             </button>
             <button
               type="button"
+              onClick={() => switchMode("showcase", "integration-readiness")}
+              className="hover:text-[#101813] transition-colors whitespace-nowrap shrink-0 cursor-pointer py-1 border-b-2 border-transparent"
+            >
+              Integrations
+            </button>
+            <button
+              type="button"
               onClick={() => switchMode("bio-os")}
               className={`hover:text-[#101813] transition-colors whitespace-nowrap shrink-0 cursor-pointer py-1 border-b-2 ${
                 mode === "bio-os" ? "border-[#0D6E4E] text-[#101813]" : "border-transparent"
@@ -1198,7 +1264,14 @@ export default function SylvaCoreUnifiedApp() {
             </button>
           </nav>
 
-          <div className="flex items-center shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => switchMode("showcase", "integration-readiness")}
+              className="md:hidden inline-flex items-center rounded-lg border border-[#bfd1c4] bg-white/80 px-2.5 py-2 text-xs font-semibold text-[#24543b] hover:bg-[#e8f1eb]"
+            >
+              Integrations
+            </button>
             <button
               type="button"
               onClick={handleExportCsv}
@@ -1560,12 +1633,14 @@ export default function SylvaCoreUnifiedApp() {
               </div>
 
               {/* Aotearoa Multi-Basemap Geospatial Map + LINZ Survey & Live GeoNet Feed */}
-              <AotearoaSiteMap
-                selectedPillarId={selectedPillarId}
-                onSelectPillar={(pid) => setSelectedPillarId(pid)}
-                basemapId={mapBasemap}
-                onChangeBasemap={(bid) => setMapBasemap(bid)}
-              />
+              <Suspense fallback={PANEL_FALLBACK}>
+                <AotearoaSiteMap
+                  selectedPillarId={selectedPillarId}
+                  onSelectPillar={(pid) => setSelectedPillarId(pid)}
+                  basemapId={mapBasemap}
+                  onChangeBasemap={(bid) => setMapBasemap(bid)}
+                />
+              </Suspense>
             </section>
 
             {/* Section 2: December 2026 NZ ETS (NZU) & 50-Year ROI Engine */}
@@ -2463,8 +2538,15 @@ export default function SylvaCoreUnifiedApp() {
               </div>
             </section>
 
+            <Suspense fallback={PANEL_FALLBACK}>
+              <PayPalSubscriptionPanel user={user} authReady={authReady} onSignIn={handleSignIn} />
+              <SupabaseIntegrationPanel user={user} authReady={authReady} onSignIn={handleSignIn} />
+              <IntegrationReadinessPanel />
+            </Suspense>
+
             {/* Section 3: Institutional Financial Integration, Capital Tranches & Ledger */}
-            <FinancialIntegrationPanel
+            <Suspense fallback={PANEL_FALLBACK}>
+              <FinancialIntegrationPanel
               user={user}
               authReady={authReady}
               onSignIn={handleSignIn}
@@ -2490,7 +2572,8 @@ export default function SylvaCoreUnifiedApp() {
               onAddLedgerTx={handleAddLedgerTx}
               onSettleLedgerTx={handleSettleLedgerTx}
               onDeleteLedgerTx={handleDeleteLedgerTx}
-            />
+              />
+            </Suspense>
           </div>
         ) : (
           /* MODE 2: LIVE 12-AGENT NEURO-SYMBOLIC BIO-OS & COMPOUNDING CRISIS COMMAND BUS */
