@@ -160,7 +160,9 @@ export function IntegrationReadinessPanel() {
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {visiblePlugins.map((plugin) => {
-            const live = data?.integrations?.[plugin.id];
+            // The server retains its camelCase Open-Meteo key for backwards compatibility.
+            const statusKey = plugin.id === "open-meteo" ? "openMeteo" : plugin.id;
+            const live = data?.integrations?.[statusKey];
             const configured = live?.configured === true;
             return (
               <article key={plugin.id} className="flex min-w-0 flex-col rounded-xl border border-[#dce6df] bg-gradient-to-br from-white to-[#f6faf7] p-4 transition duration-200 hover:-translate-y-0.5 hover:border-[#a9c4b1] hover:shadow-[0_10px_25px_rgba(24,57,39,0.07)]">
