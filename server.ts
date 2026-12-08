@@ -955,10 +955,14 @@ async function supabaseRest(pathname: string, init: RequestInit = {}) {
   const config = getSupabaseConfig();
   if (!config.url || !config.secretKey) throw new Error(config.error || "Supabase server credentials are not configured.");
   const headers = new Headers(init.headers);
-  // Supabase sb_secret_* keys are sent only in apikey; they are not JWTs.
-  // Do not mirror them into Authorization: Bearer (reserved for user access tokens).
   headers.set("apikey", config.secretKey);
-  headers.delete("Authorization");
+  if (config.secretKey.startsWith("sb_secret_")) {
+    // Modern Supabase secret keys are opaque API keys, not JWTs.
+    headers.delete("Authorization");
+  } else {
+    // Legacy service_role keys are JWTs and must also establish the PostgREST role.
+    headers.set("Authorization", `Bearer ${config.secretKey}`);
+  }
   headers.set("Content-Type", "application/json");
   return fetch(config.url + "/rest/v1/" + pathname, { ...init, headers });
 }
