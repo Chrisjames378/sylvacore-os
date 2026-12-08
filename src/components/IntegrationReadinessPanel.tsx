@@ -109,7 +109,7 @@ export function IntegrationReadinessPanel() {
         <div className="min-w-0">
           <div className="text-[11px] font-mono font-semibold uppercase tracking-[0.16em] text-[#0D6E4E]">Platform connectivity</div>
           <h2 id="integration-readiness-title" className="mt-1 text-2xl font-semibold tracking-tight text-[#101813]">API integrations & plugin registry</h2>
-          <p className="mt-1 max-w-3xl text-sm leading-6 text-[#526358]">One searchable inventory for provider adapters, credential gates and planned connectors. Configured credentials do not by themselves prove a successful upstream request.</p>
+          <p className="mt-1 max-w-3xl text-sm leading-6 text-[#526358]">One searchable inventory for provider adapters, credential gates and planned connectors. To activate a credential-gated provider, add its server-side key in Vercel Preview environment variables for this feature branch, then redeploy and test. Never paste private keys into this page or browser storage. Configured credentials do not by themselves prove a successful upstream request.</p>
         </div>
         <button type="button" onClick={() => void refresh()} disabled={loading}
           className="inline-flex min-h-10 items-center justify-center rounded-lg border border-[#cbd9cf] bg-[#f4f8f5] px-4 py-2.5 text-sm font-semibold text-[#254b37] transition hover:bg-[#e8f1eb] disabled:cursor-wait disabled:opacity-50">
