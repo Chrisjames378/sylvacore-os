@@ -119,16 +119,13 @@ export function PayPalSubscriptionPanel({ user, authReady, onSignIn }: { user: U
       <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-center rounded-xl bg-[#F6F8F6] p-5">
         <div>
           <div className="text-sm font-semibold text-[#101813]">{config?.planName || "SylvaCore Pro"}</div>
-          {config?.configured && config.amount ? (
-            <div className="mt-1 text-3xl font-semibold tabular-nums text-[#0D6E4E]">
-              ${Number(config.amount).toFixed(2)} <span className="text-sm font-medium text-[#526358]">USD / {intervalLabel(config.intervalUnit, config.intervalCount)}</span>
-            </div>
-          ) : (
-            <div className="mt-1 text-sm text-[#526358]">PayPal plan setup is required before checkout can be enabled.</div>
-          )}
+          <div className="mt-1 text-3xl font-semibold tabular-nums text-[#0D6E4E]">
+            $99.00 <span className="text-sm font-medium text-[#526358]">USD / month</span>
+          </div>
+          {!config?.configured && <div className="mt-1 text-xs text-[#8A5B16]">Live PayPal plan verification is pending setup.</div>}
           <div className="mt-2 text-xs text-[#6B7D72]">Cancel and manage recurring payments in your PayPal account.</div>
         </div>
-        <button type="button" onClick={startSubscription} disabled={loading || (!user && !authReady) || Boolean(user && !config?.configured)} onClick={user ? startSubscription : onSignIn}
+        <button type="button" onClick={user ? startSubscription : onSignIn} disabled={loading || (!user && !authReady) || Boolean(user && !config?.configured)}
           className="rounded-lg bg-[#0D6E4E] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#09583D] disabled:cursor-not-allowed disabled:opacity-45">
           {loading ? "Connecting…" : user ? "Subscribe with PayPal" : "Sign in with Google"}
         </button>
