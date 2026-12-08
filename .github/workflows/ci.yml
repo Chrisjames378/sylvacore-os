@@ -24,6 +24,8 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Security regression guardrails
         run: bun run test:security
+      - name: Validate Preview smoke runner syntax
+        run: node --check scripts/preview-smoke.mjs
       - name: Type-check
         run: bun run lint
       - name: Build production assets
