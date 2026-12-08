@@ -50,3 +50,18 @@ These endpoints never return credential values. A successful health response doe
 ## Not configured by the current application
 
 Do not add unused keys just because an SDK happens to be installed. The current runtime does not yet implement Gemini, Google Maps, PayPal, Stripe, Twilio, SendGrid, or a Firebase Admin backend. Add those credentials only alongside a reviewed server-side feature that consumes them.
+
+### PayPal recurring subscriptions (USD)
+The subscription API uses PayPal Billing Subscriptions (not one-time payment links). Create a Product and an active recurring Billing Plan in PayPal Developer Dashboard, with a fixed USD price and the intended billing interval. Set the plan ID and credentials in Vercel Preview variables first.
+
+Required server-side secrets:
+- `PAYPAL_ENVIRONMENT`: `sandbox` for testing; change to `live` only after approval and end-to-end sandbox verification.
+- `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET`: credentials from the matching PayPal REST app.
+- `PAYPAL_PLAN_ID`: active plan ID with fixed USD recurring pricing.
+- `PAYPAL_WEBHOOK_ID`: webhook ID registered for `/api/paypal/webhook`.
+- `FIREBASE_SERVICE_ACCOUNT_JSON`: Firebase Admin service-account JSON as one encrypted secret. It is used only server-side to verify Firebase ID tokens and update the authenticated user's billing record.
+- `APP_URL`: canonical HTTPS app URL used for PayPal return/cancel URLs.
+
+The app exposes `GET /api/paypal/config`, authenticated `POST /api/paypal/subscriptions`, authenticated `GET /api/paypal/subscriptions/:subscriptionId`, and signature-verified `POST /api/paypal/webhook`. The subscription is associated with the verified Firebase UID; client-supplied user IDs are not trusted. The plan's PayPal configuration is authoritative for amount and billing interval, and the UI only displays a plan after the server confirms it is active and denominated in USD.
+
+Start in Sandbox. Register webhook events for subscription activation, cancellation, suspension, expiry, and payment failure. Do not set `PAYPAL_ENVIRONMENT=live` or expose production checkout until the live PayPal account, plan, webhook, legal disclosures, and real end-to-end tests are approved. Never commit PayPal credentials or Firebase Admin JSON.
