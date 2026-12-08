@@ -75,3 +75,15 @@ The only variable currently listed for the feature-branch Preview environment is
 
 ### Release decision
 CI is green, but SylvaCore is **not release-ready**. A passing static test suite is not proof of Firebase, Supabase, AI, PayPal, LINZ, or browser E2E connectivity. Keep Preview protection enabled, keep Live PayPal disabled, and keep production untouched.
+
+
+## Follow-up verification — 2026-12-09
+
+- Expanded the source-level security regression suite to **11 checks**, including AI fallback boundaries and LINZ NZ coordinate/timeout protections.
+- Added `scripts/preview-smoke.mjs` and `bun run smoke:preview`: authenticated, read-only GET checks for health/readiness, integration metadata, AI status, LINZ status, three-day NZ weather, Supabase connectivity, and PayPal Sandbox plan metadata. It does not write Supabase events or create a PayPal checkout.
+- Added a CI syntax check for the Preview smoke runner.
+- GitHub Actions run #86 on commit `fa6ba9e9978fc6f1f040a0c1b6774b6cb65505a2` passed frozen Bun install, all 11 security guardrails, smoke-runner syntax validation, type-check, and production build.
+- Latest Vercel status checks still fail with the team's `build-rate-limit` quota error. No deployment exists for the latest feature commit; the last observed READY preview is for an earlier commit only.
+- Vercel Preview environment inventory still contains only `SUPABASE_URL`; no Firebase Admin, Supabase secret, AI provider, PayPal Sandbox, LINZ, PostHog, or Preview bypass credentials are configured there.
+
+The smoke runner is ready but cannot be executed against the protected Preview until the latest commit has a READY deployment, a dedicated Firebase test account token is supplied through a secure local/CI environment, and Vercel Deployment Protection is satisfied. A smoke script passing syntax validation is not a live integration test.
