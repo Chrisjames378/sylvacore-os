@@ -63,3 +63,13 @@ Set `LINZ_API_KEY` as an encrypted server-side variable to enable official LINZ 
 6. Only promote to production after the preview build, API checks, authenticated persistence, and payment lifecycle tests pass and production changes are explicitly approved.
 
 Do not add unused API keys just because an SDK is installed. This codebase does not currently implement Google Maps APIs, Stripe, Twilio, or SendGrid. Add each only with a reviewed server-side feature that actually consumes it.
+
+
+## Read-only authenticated Preview smoke checks
+
+After the latest feature-branch Preview deployment is READY and the Preview access bypass is configured, run `bun run smoke:preview` from a trusted local environment. Set:
+- `BASE_URL`: the exact protected Preview deployment URL.
+- `FIREBASE_ID_TOKEN`: a short-lived ID token from a dedicated Preview test account; keep it in a local secret manager or shell environment and never paste it into chat or source control.
+- `VERCEL_AUTOMATION_BYPASS_SECRET`: optional Vercel Preview bypass secret, if required by the project's Deployment Protection configuration.
+
+The smoke runner performs GET-only checks for health/readiness, integration metadata, AI status, LINZ status, the three-day NZ weather adapter, authenticated Supabase status, and the USD $99/month PayPal Sandbox plan. It does not create PayPal checkout sessions, charge a customer, or write Supabase test events. A passing result verifies only the exact Preview deployment and credentials tested.
