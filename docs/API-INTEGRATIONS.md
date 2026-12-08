@@ -34,6 +34,11 @@ The billing implementation uses PayPal Billing Subscriptions and rejects any pla
 
 Routes: `GET /api/paypal/config`, authenticated `POST /api/paypal/subscriptions`, authenticated `GET /api/paypal/subscriptions/current`, authenticated `GET /api/paypal/subscriptions/:subscriptionId`, and signature-verified `POST /api/paypal/webhook`. Customer checkout is not live until credentials, plan, webhook, and Firebase Admin configuration have been supplied and verified. No customer is charged until they approve the recurring checkout on PayPal.
 
+### PostHog analytics
+- `POST /api/analytics/events` accepts a small allowlist of product events only after explicit `consent: true` and a verified Firebase ID token.
+- Required encrypted Preview variable: `POSTHOG_PROJECT_API_KEY`; optional `POSTHOG_HOST` (defaults to `https://us.i.posthog.com`).
+- The server derives `distinct_id` from the verified Firebase UID and only forwards allowlisted `feature`, `record_type`, and `source` properties. It does not accept arbitrary user identifiers or event properties. The endpoint is implemented but remains unverified until a consented Preview event is accepted by the user's PostHog project.
+
 ### LINZ geospatial services
 Set `LINZ_API_KEY` as an encrypted server-side variable to enable official LINZ WMTS tiles and WFS primary parcel lookups. Without it, open basemap providers and NZTM2000/Topo50 calculations remain available.
 
