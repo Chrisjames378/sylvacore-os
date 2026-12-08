@@ -299,6 +299,30 @@ app.get("/api/health/ready", (_req: Request, res: Response) => {
   });
 });
 
+app.get("/api/integrations/status", (_req: Request, res: Response) => {
+  const paypalConfigured = Boolean(
+    process.env.PAYPAL_CLIENT_ID?.trim() &&
+    process.env.PAYPAL_CLIENT_SECRET?.trim() &&
+    process.env.PAYPAL_PLAN_ID?.trim() &&
+    process.env.PAYPAL_WEBHOOK_ID?.trim()
+  );
+  const supabase = getSupabaseConfig();
+  const openAiConfigured = Boolean(process.env.OPENAI_API_KEY?.trim() || process.env.OPENAI_API_KEY_FALLBACK?.trim());
+  res.json({
+    timestamp: new Date().toISOString(),
+    integrations: {
+      openai: { configured: openAiConfigured, mode: "server-side copilot", status: openAiConfigured ? "configured" : "needs_credentials" },
+      firebase: { configured: Boolean(process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()), mode: "Google sign-in token verification and billing identity", status: process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim() ? "configured" : "needs_credentials" },
+      supabase: { configured: Boolean(supabase.url && supabase.secretKey), urlConfigured: Boolean(process.env.SUPABASE_URL?.trim()), secretConfigured: Boolean(process.env.SUPABASE_SECRET_KEY?.trim()), mode: "server-side Postgres persistence", status: supabase.url && supabase.secretKey ? "configured" : "needs_credentials" },
+      paypal: { configured: paypalConfigured, environment: process.env.PAYPAL_ENVIRONMENT === "live" ? "live" : "sandbox", planConfigured: Boolean(process.env.PAYPAL_PLAN_ID?.trim()), mode: "USD 99 monthly recurring billing", status: paypalConfigured ? "configured_pending_live_plan_verification" : "needs_credentials_or_plan" },
+      linz: { configured: Boolean(process.env.LINZ_API_KEY?.trim()), mode: "WMTS/WFS geospatial services", status: process.env.LINZ_API_KEY?.trim() ? "configured" : "optional_key_missing" },
+      geonet: { configured: true, mode: "public earthquake feed", status: "available_on_demand" },
+      opentopodata: { configured: true, mode: "public NZDEM elevation lookup", status: "available_on_demand" },
+      basemaps: { configured: true, mode: "OpenStreetMap/CARTO/Esri/OpenTopoMap public tile providers", status: "available_client_side" }
+    }
+  });
+});
+
 app.get("/api/ai/status", (req: Request, res: Response) => {
   const primary = process.env.OPENAI_API_KEY?.trim();
   const fallback = process.env.OPENAI_API_KEY_FALLBACK?.trim();
