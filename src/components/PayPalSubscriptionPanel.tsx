@@ -121,7 +121,7 @@ export function PayPalSubscriptionPanel({ user, authReady, onSignIn }: { user: U
           )}
           <div className="mt-2 text-xs text-[#6B7D72]">Cancel and manage recurring payments in your PayPal account.</div>
         </div>
-        <button type="button" onClick={startSubscription} disabled={loading || !config?.configured || (!user && !authReady)} onClick={user ? startSubscription : onSignIn}
+        <button type="button" onClick={startSubscription} disabled={loading || (!user && !authReady) || Boolean(user && !config?.configured)} onClick={user ? startSubscription : onSignIn}
           className="rounded-lg bg-[#0D6E4E] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#09583D] disabled:cursor-not-allowed disabled:opacity-45">
           {loading ? "Connecting…" : user ? "Subscribe with PayPal" : "Sign in with Google"}
         </button>
