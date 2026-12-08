@@ -966,6 +966,20 @@ app.post("/api/paypal/subscriptions", async (req: Request, res: Response) => {
   }
 });
 
+app.get("/api/paypal/subscriptions/current", async (req: Request, res: Response) => {
+  const identity = await verifyFirebaseBearer(req, res);
+  if (!identity) return;
+  try {
+    const { getFirestore } = await import("firebase-admin/firestore");
+    const snapshot = await getFirestore(adminApp!).doc(`users/${identity.uid}/billing/paypal`).get();
+    if (!snapshot.exists) { res.json({ subscription: null }); return; }
+    const data = snapshot.data() || {};
+    res.json({ subscription: { subscriptionId: data.subscriptionId || null, status: data.status || "UNKNOWN", currency: data.currency || "USD", nextBillingTime: data.nextBillingTime || null } });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unable to load subscription status.";
+    res.status(502).json({ error: message });
+  }
+});
 app.get("/api/paypal/subscriptions/:subscriptionId", async (req: Request, res: Response) => {
   const identity = await verifyFirebaseBearer(req, res);
   if (!identity) return;
