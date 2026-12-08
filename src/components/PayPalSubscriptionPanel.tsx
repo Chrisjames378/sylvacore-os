@@ -70,6 +70,17 @@ export function PayPalSubscriptionPanel({ user, authReady, onSignIn }: { user: U
 
   useEffect(() => { void loadConfig(); }, [loadConfig]);
   useEffect(() => {
+    if (!authReady || !user) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("subscription_id")) { void verifyReturnedSubscription(); return; }
+    let active = true;
+    void user.getIdToken().then((token) => fetch("/api/paypal/subscriptions/current", { headers: { Authorization: `Bearer ${token}` } }))
+      .then(async (response) => response.ok ? (await response.json()) as { subscription?: SubscriptionStatus | null } : null)
+      .then((data) => { if (active && data?.subscription?.subscriptionId) setSubscription(data.subscription); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [authReady, user, verifyReturnedSubscription]);
+  useEffect(() => {
     if (authReady && user) void verifyReturnedSubscription();
     if (new URLSearchParams(window.location.search).get("paypal") === "cancelled") {
       setMessage("Checkout was cancelled. No subscription was started.");
