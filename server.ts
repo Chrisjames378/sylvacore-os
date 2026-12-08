@@ -1238,7 +1238,7 @@ app.post("/api/paypal/subscriptions", async (req: Request, res: Response) => {
         id: string; status?: string; links?: Array<{ rel: string; href: string }>;
       }>("/v1/billing/subscriptions", {
         method: "POST",
-        headers: { "PayPal-Request-Id": `sylvacore-${identity.uid}-${reservationId}` },
+        headers: { "PayPal-Request-Id": `sc-${reservationId.replace(/-/g, "")}` },
         body: JSON.stringify({
           plan_id: planId,
           custom_id: identity.uid,
