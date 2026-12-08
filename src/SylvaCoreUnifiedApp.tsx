@@ -43,6 +43,7 @@ import {
 import { auth, db, googleProvider, handleFirestoreError, OperationType, testFirestoreConnection } from "./firebase";
 import { AotearoaSiteMap } from "./components/AotearoaSiteMap";
 import { FinancialIntegrationPanel } from "./components/FinancialIntegrationPanel";
+import { PayPalSubscriptionPanel } from "./components/PayPalSubscriptionPanel";
 import {
   CRISIS_PROFILES,
   CURRENCY_CONFIG,
@@ -2462,6 +2463,8 @@ export default function SylvaCoreUnifiedApp() {
                 </div>
               </div>
             </section>
+
+            <PayPalSubscriptionPanel user={user} authReady={authReady} />
 
             {/* Section 3: Institutional Financial Integration, Capital Tranches & Ledger */}
             <FinancialIntegrationPanel
