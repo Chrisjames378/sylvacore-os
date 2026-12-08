@@ -1233,6 +1233,13 @@ export default function SylvaCoreUnifiedApp() {
             </button>
             <button
               type="button"
+              onClick={() => switchMode("showcase", "integration-readiness")}
+              className="hover:text-[#101813] transition-colors whitespace-nowrap shrink-0 cursor-pointer py-1 border-b-2 border-transparent"
+            >
+              Integrations
+            </button>
+            <button
+              type="button"
               onClick={() => switchMode("bio-os")}
               className={`hover:text-[#101813] transition-colors whitespace-nowrap shrink-0 cursor-pointer py-1 border-b-2 ${
                 mode === "bio-os" ? "border-[#0D6E4E] text-[#101813]" : "border-transparent"
@@ -1242,7 +1249,14 @@ export default function SylvaCoreUnifiedApp() {
             </button>
           </nav>
 
-          <div className="flex items-center shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => switchMode("showcase", "integration-readiness")}
+              className="md:hidden inline-flex items-center rounded-lg border border-[#bfd1c4] bg-white/80 px-2.5 py-2 text-xs font-semibold text-[#24543b] hover:bg-[#e8f1eb]"
+            >
+              Integrations
+            </button>
             <button
               type="button"
               onClick={handleExportCsv}
