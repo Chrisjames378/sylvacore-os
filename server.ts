@@ -322,6 +322,7 @@ app.get("/api/integrations/status", (_req: Request, res: Response) => {
       supabase: { configured: Boolean(supabase.url && supabase.secretKey), urlConfigured: Boolean(process.env.SUPABASE_URL?.trim()), secretConfigured: Boolean(process.env.SUPABASE_SECRET_KEY?.trim()), mode: "server-side Postgres persistence", status: supabase.url && supabase.secretKey ? "configured" : "needs_credentials" },
       paypal: { configured: paypalConfigured, environment: process.env.PAYPAL_ENVIRONMENT === "live" ? "live" : "sandbox", planConfigured: Boolean(process.env.PAYPAL_PLAN_ID?.trim()), mode: "USD 99 monthly recurring billing", status: paypalConfigured ? "configured_pending_live_plan_verification" : "needs_credentials_or_plan" },
       linz: { configured: Boolean(process.env.LINZ_API_KEY?.trim()), mode: "WMTS/WFS geospatial services", status: process.env.LINZ_API_KEY?.trim() ? "configured" : "optional_key_missing" },
+      posthog: { configured: Boolean(process.env.POSTHOG_PROJECT_API_KEY?.trim()), mode: "consent-gated server-side product events", status: process.env.POSTHOG_PROJECT_API_KEY?.trim() ? "configured_pending_event_test" : "optional_key_missing" },
       geonet: { configured: true, mode: "public earthquake feed", status: "available_on_demand" },
       opentopodata: { configured: true, mode: "public NZDEM elevation lookup", status: "available_on_demand" },
       basemaps: { configured: true, mode: "OpenStreetMap/CARTO/Esri/OpenTopoMap public tile providers", status: "available_client_side" }
@@ -893,6 +894,62 @@ async function verifyFirebaseBearer(req: Request, res: Response): Promise<{ uid:
     return null;
   }
 }
+
+// PostHog server-side capture. Only minimal allowlisted events with explicit consent are forwarded.
+app.post("/api/analytics/events", async (req: Request, res: Response) => {
+  const identity = await verifyFirebaseBearer(req, res);
+  if (!identity) return;
+  if (req.body?.consent !== true) {
+    res.status(403).json({ error: "Explicit analytics consent is required." });
+    return;
+  }
+  const allowedEvents = new Set(["scenario_saved", "workspace_snapshot", "feature_used"]);
+  const event = typeof req.body?.event === "string" ? req.body.event : "";
+  if (!allowedEvents.has(event)) {
+    res.status(400).json({ error: "Unsupported analytics event." });
+    return;
+  }
+  const apiKey = process.env.POSTHOG_PROJECT_API_KEY?.trim();
+  if (!apiKey) {
+    res.status(503).json({ error: "PostHog is not configured on this deployment." });
+    return;
+  }
+  const allowedProperties = ["feature", "record_type", "source"];
+  const rawProperties = req.body?.properties && typeof req.body.properties === "object" ? req.body.properties as Record<string, unknown> : {};
+  const properties: Record<string, string | number | boolean> = {};
+  for (const key of allowedProperties) {
+    const value = rawProperties[key];
+    if (typeof value === "string" && value.length <= 80) properties[key] = value;
+    else if (typeof value === "number" && Number.isFinite(value)) properties[key] = value;
+    else if (typeof value === "boolean") properties[key] = value;
+  }
+  const host = (process.env.POSTHOG_HOST?.trim() || "https://us.i.posthog.com").replace(/\/$/, "");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
+  try {
+    const upstream = await fetch(`${host}/capture/`, {
+      method: "POST",
+      signal: controller.signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        api_key: apiKey,
+        event,
+        distinct_id: identity.uid,
+        properties: { ...properties, $lib: "sylvacore-server" },
+        timestamp: new Date().toISOString(),
+      }),
+    });
+    clearTimeout(timer);
+    if (!upstream.ok) {
+      res.status(502).json({ error: `PostHog capture returned HTTP ${upstream.status}.` });
+      return;
+    }
+    res.status(202).json({ accepted: true, provider: "posthog" });
+  } catch {
+    clearTimeout(timer);
+    res.status(502).json({ error: "PostHog is temporarily unavailable." });
+  }
+});
 
 function paypalBaseUrl(): string {
   return process.env.PAYPAL_ENVIRONMENT === "live"
