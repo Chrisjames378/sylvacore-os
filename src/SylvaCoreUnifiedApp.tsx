@@ -45,6 +45,7 @@ import { AotearoaSiteMap } from "./components/AotearoaSiteMap";
 import { FinancialIntegrationPanel } from "./components/FinancialIntegrationPanel";
 import { PayPalSubscriptionPanel } from "./components/PayPalSubscriptionPanel";
 import { SupabaseIntegrationPanel } from "./components/SupabaseIntegrationPanel";
+import { IntegrationReadinessPanel } from "./components/IntegrationReadinessPanel";
 import {
   CRISIS_PROFILES,
   CURRENCY_CONFIG,
@@ -2508,6 +2509,7 @@ export default function SylvaCoreUnifiedApp() {
 
             <PayPalSubscriptionPanel user={user} authReady={authReady} onSignIn={handleSignIn} />
             <SupabaseIntegrationPanel user={user} authReady={authReady} onSignIn={handleSignIn} />
+            <IntegrationReadinessPanel />
 
             {/* Section 3: Institutional Financial Integration, Capital Tranches & Ledger */}
             <FinancialIntegrationPanel
