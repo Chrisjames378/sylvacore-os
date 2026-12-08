@@ -921,6 +921,13 @@ app.post("/api/paypal/subscriptions", async (req: Request, res: Response) => {
     return;
   }
   try {
+    const { getFirestore } = await import("firebase-admin/firestore");
+    const existingSnapshot = await getFirestore(adminApp!).doc(`users/${identity.uid}/billing/paypal`).get();
+    const existingStatus = String(existingSnapshot.data()?.status || "");
+    if (existingStatus === "ACTIVE" || existingStatus === "APPROVAL_PENDING") {
+      res.status(409).json({ error: "An active or pending SylvaCore subscription is already associated with this account." });
+      return;
+    }
     const configuredOrigin = process.env.APP_URL?.trim();
     if (!configuredOrigin) {
       res.status(503).json({ error: "APP_URL must be configured as the canonical HTTPS app URL before checkout." });
