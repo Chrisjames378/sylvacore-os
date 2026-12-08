@@ -1186,13 +1186,6 @@ app.post("/api/paypal/subscriptions", async (req: Request, res: Response) => {
   }
   try {
     await getVerifiedSylvaCorePayPalPlan(planId);
-    const { getFirestore } = await import("firebase-admin/firestore");
-    const existingSnapshot = await getFirestore(adminApp!).doc(`users/${identity.uid}/billing/paypal`).get();
-    const existingStatus = String(existingSnapshot.data()?.status || "");
-    if (existingStatus === "ACTIVE" || existingStatus === "APPROVAL_PENDING") {
-      res.status(409).json({ error: "An active or pending SylvaCore subscription is already associated with this account." });
-      return;
-    }
     const configuredOrigin = process.env.APP_URL?.trim();
     if (!configuredOrigin) {
       res.status(503).json({ error: "APP_URL must be configured as the canonical HTTPS app URL before checkout." });
@@ -1209,34 +1202,92 @@ app.post("/api/paypal/subscriptions", async (req: Request, res: Response) => {
       res.status(503).json({ error: "APP_URL must be a valid HTTPS origin." });
       return;
     }
-    const subscription = await paypalRequest<{
-      id: string; status?: string; links?: Array<{ rel: string; href: string }>;
-    }>("/v1/billing/subscriptions", {
-      method: "POST",
-      headers: { "PayPal-Request-Id": `sylvacore-${identity.uid}-${crypto.randomUUID()}` },
-      body: JSON.stringify({
-        plan_id: planId,
-        custom_id: identity.uid,
-        application_context: {
-          brand_name: "SylvaCore",
-          user_action: "SUBSCRIBE_NOW",
-          return_url: `${origin}/?paypal=success`,
-          cancel_url: `${origin}/?paypal=cancelled`,
-          shipping_preference: "NO_SHIPPING",
-        },
-      }),
+
+    const { getFirestore } = await import("firebase-admin/firestore");
+    const db = getFirestore(adminApp!);
+    const billingRef = db.doc(`users/${identity.uid}/billing/paypal`);
+    const reservationId = crypto.randomUUID();
+    const reserved = await db.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(billingRef);
+      const existing = snapshot.data() || {};
+      const status = String(existing.status || "");
+      if (status === "ACTIVE" || status === "APPROVAL_PENDING") return false;
+      if (status === "CREATING") {
+        const createdAt = typeof existing.createdAt === "string" ? Date.parse(existing.createdAt) : NaN;
+        // Recover only abandoned server-side reservations; never expire a PayPal approval link here.
+        if (Number.isFinite(createdAt) && Date.now() - createdAt < 10 * 60 * 1000) return false;
+      }
+      transaction.set(billingRef, {
+        provider: "paypal",
+        status: "CREATING",
+        reservationId,
+        createdAt: new Date().toISOString(),
+        currency: "USD",
+        planId,
+      }, { merge: true });
+      return true;
     });
+    if (!reserved) {
+      res.status(409).json({ error: "An active or pending SylvaCore subscription is already associated with this account. If checkout was just started, wait for it to finish." });
+      return;
+    }
+
+    let subscription: { id: string; status?: string; links?: Array<{ rel: string; href: string }> };
+    try {
+      subscription = await paypalRequest<{
+        id: string; status?: string; links?: Array<{ rel: string; href: string }>;
+      }>("/v1/billing/subscriptions", {
+        method: "POST",
+        headers: { "PayPal-Request-Id": `sylvacore-${identity.uid}-${reservationId}` },
+        body: JSON.stringify({
+          plan_id: planId,
+          custom_id: identity.uid,
+          application_context: {
+            brand_name: "SylvaCore",
+            user_action: "SUBSCRIBE_NOW",
+            return_url: `${origin}/?paypal=success`,
+            cancel_url: `${origin}/?paypal=cancelled`,
+            shipping_preference: "NO_SHIPPING",
+          },
+        }),
+      });
+    } catch (error) {
+      await db.runTransaction(async (transaction) => {
+        const current = await transaction.get(billingRef);
+        if (current.data()?.reservationId === reservationId) transaction.delete(billingRef);
+      });
+      throw error;
+    }
+
     const approvalUrl = subscription.links?.find((link) => link.rel === "approve")?.href;
     if (!subscription.id || !approvalUrl) {
+      await db.runTransaction(async (transaction) => {
+        const current = await transaction.get(billingRef);
+        if (current.data()?.reservationId === reservationId) transaction.delete(billingRef);
+      });
       res.status(502).json({ error: "PayPal did not return an approval link." });
       return;
     }
+    await db.runTransaction(async (transaction) => {
+      const current = await transaction.get(billingRef);
+      if (current.data()?.reservationId !== reservationId) {
+        throw new Error("Subscription reservation changed before PayPal checkout could be saved.");
+      }
+      transaction.set(billingRef, {
+        provider: "paypal",
+        subscriptionId: subscription.id,
+        status: subscription.status || "APPROVAL_PENDING",
+        currency: "USD",
+        planId,
+        createdAt: new Date().toISOString(),
+        reservationId: null,
+      }, { merge: true });
+    });
     res.status(201).json({ subscriptionId: subscription.id, approvalUrl, status: subscription.status || "APPROVAL_PENDING" });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not create the PayPal subscription.";
     res.status(502).json({ error: message });
   }
-});
 
 app.get("/api/paypal/subscriptions/current", async (req: Request, res: Response) => {
   const identity = await verifyFirebaseBearer(req, res);
@@ -1275,15 +1326,27 @@ app.get("/api/paypal/subscriptions/:subscriptionId", async (req: Request, res: R
     ]);
     void _unused;
     const db = firestoreModule.getFirestore(adminApp!);
-    await db.doc(`users/${identity.uid}/billing/paypal`).set({
-      provider: "paypal",
-      subscriptionId: subscription.id,
-      status: subscription.status || "UNKNOWN",
-      currency: "USD",
-      planId: subscription.plan_id || planIdFallback(),
-      nextBillingTime: subscription.billing_info?.next_billing_time || null,
-      verifiedAt: new Date().toISOString(),
-    }, { merge: true });
+    const billingRef = db.doc(`users/${identity.uid}/billing/paypal`);
+    await db.runTransaction(async (transaction) => {
+      const current = await transaction.get(billingRef);
+      const currentData = current.data() || {};
+      const currentStatus = String(currentData.status || "");
+      // A delayed return URL for an older subscription must not replace a newer active/pending one.
+      if (
+        currentData.subscriptionId &&
+        currentData.subscriptionId !== subscription.id &&
+        (currentStatus === "ACTIVE" || currentStatus === "APPROVAL_PENDING" || currentStatus === "CREATING")
+      ) return;
+      transaction.set(billingRef, {
+        provider: "paypal",
+        subscriptionId: subscription.id,
+        status: subscription.status || "UNKNOWN",
+        currency: "USD",
+        planId: subscription.plan_id || planIdFallback(),
+        nextBillingTime: subscription.billing_info?.next_billing_time || null,
+        verifiedAt: new Date().toISOString(),
+      }, { merge: true });
+    });
     res.json({
       subscriptionId: subscription.id,
       status: subscription.status || "UNKNOWN",
@@ -1341,14 +1404,26 @@ app.post("/api/paypal/webhook", async (req: Request, res: Response) => {
         adminApp = getApps().length ? getApps()[0] : initializeApp({ credential: cert({ projectId: account.project_id, clientEmail: account.client_email, privateKey: account.private_key }) });
       }
       const db = firestoreModule.getFirestore(adminApp);
-      await db.doc(`users/${uid}/billing/paypal`).set({
-        provider: "paypal",
-        subscriptionId: event.resource.id,
-        status: event.resource.status || event.event_type || "UPDATED",
-        currency: "USD",
-        lastWebhookEvent: event.event_type || "UNKNOWN",
-        verifiedAt: new Date().toISOString(),
-      }, { merge: true });
+      const billingRef = db.doc(`users/${uid}/billing/paypal`);
+      await db.runTransaction(async (transaction) => {
+        const current = await transaction.get(billingRef);
+        const currentData = current.data() || {};
+        const currentStatus = String(currentData.status || "");
+        // Ignore out-of-order events for an older subscription while another is active or pending.
+        if (
+          currentData.subscriptionId &&
+          currentData.subscriptionId !== event.resource!.id &&
+          (currentStatus === "ACTIVE" || currentStatus === "APPROVAL_PENDING" || currentStatus === "CREATING")
+        ) return;
+        transaction.set(billingRef, {
+          provider: "paypal",
+          subscriptionId: event.resource!.id,
+          status: event.resource!.status || event.event_type || "UPDATED",
+          currency: "USD",
+          lastWebhookEvent: event.event_type || "UNKNOWN",
+          verifiedAt: new Date().toISOString(),
+        }, { merge: true });
+      });
     }
     res.status(200).json({ received: true });
   } catch (error) {
