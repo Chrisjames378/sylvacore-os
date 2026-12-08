@@ -867,6 +867,60 @@ async function paypalRequest<T>(endpoint: string, init: RequestInit = {}): Promi
   return payload;
 }
 
+function getSupabaseConfig() {
+  const url = process.env.SUPABASE_URL?.trim();
+  const secretKey = process.env.SUPABASE_SECRET_KEY?.trim();
+  if (!url || !secretKey) return { url: null, secretKey: null, missing: [...(!url ? ["SUPABASE_URL"] : []), ...(!secretKey ? ["SUPABASE_SECRET_KEY"] : [])] };
+  try { const parsed = new URL(url); if (parsed.protocol !== "https:" || !parsed.hostname.endsWith(".supabase.co")) return { url: null, secretKey: null, missing: [], error: "SUPABASE_URL must be a valid HTTPS Supabase project URL." }; }
+  catch { return { url: null, secretKey: null, missing: [], error: "SUPABASE_URL is invalid." }; }
+  return { url: url.replace(/\\/$/, ""), secretKey, missing: [] as string[] };
+}
+async function supabaseRest(pathname: string, init: RequestInit = {}) {
+  const config = getSupabaseConfig();
+  if (!config.url || !config.secretKey) throw new Error(config.error || "Supabase server credentials are not configured.");
+  const headers = new Headers(init.headers);
+  headers.set("apikey", config.secretKey);
+  headers.set("Authorization", "Bearer " + config.secretKey);
+  headers.set("Content-Type", "application/json");
+  return fetch(config.url + "/rest/v1/" + pathname, { ...init, headers });
+}
+app.get("/api/supabase/status", async (req: Request, res: Response) => {
+  const identity = await verifyFirebaseBearer(req, res);
+  if (!identity) return;
+  const config = getSupabaseConfig();
+  if (!config.url || !config.secretKey) { res.json({ configured: false, connected: false, missing: config.missing, error: config.error || null }); return; }
+  try {
+    const response = await supabaseRest("sylvacore_workspace_events?select=id&limit=1");
+    if (!response.ok) {
+      const detail = await response.text();
+      res.status(200).json({ configured: true, connected: false, schemaReady: false, error: response.status === 404 ? "Supabase is reachable, but the SylvaCore workspace table has not been installed." : "Supabase database check failed (HTTP " + response.status + ").", detail: detail.slice(0, 300) });
+      return;
+    }
+    res.json({ configured: true, connected: true, schemaReady: true, provider: "Supabase Postgres" });
+  } catch (error) { res.status(502).json({ configured: true, connected: false, error: error instanceof Error ? error.message : "Supabase connection failed." }); }
+});
+app.post("/api/supabase/events", async (req: Request, res: Response) => {
+  const identity = await verifyFirebaseBearer(req, res);
+  if (!identity) return;
+  const eventType = typeof req.body?.eventType === "string" ? req.body.eventType : "";
+  const allowedTypes = new Set(["integration_test", "workspace_snapshot", "scenario_saved", "scan_completed"]);
+  if (!allowedTypes.has(eventType)) { res.status(400).json({ error: "Unsupported SylvaCore event type." }); return; }
+  const payload = req.body?.payload && typeof req.body.payload === "object" && !Array.isArray(req.body.payload) ? req.body.payload : {};
+  if (Buffer.byteLength(JSON.stringify(payload), "utf8") > 10000) { res.status(413).json({ error: "Event payload exceeds the 10 KB limit." }); return; }
+  try {
+    const response = await supabaseRest("sylvacore_workspace_events", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ user_id: identity.uid, event_type: eventType, payload }) });
+    if (!response.ok) { const detail = await response.text(); res.status(response.status === 404 ? 503 : 502).json({ error: response.status === 404 ? "The SylvaCore Supabase table has not been installed yet." : "Supabase could not store this event.", detail: detail.slice(0, 300) }); return; }
+    res.status(201).json({ saved: true, eventType });
+  } catch (error) { res.status(502).json({ error: error instanceof Error ? error.message : "Supabase event write failed." }); }
+});
+
+async function getVerifiedSylvaCorePayPalPlan(planId: string) {
+  const plan = await paypalRequest<{ id: string; name?: string; status?: string; billing_cycles?: Array<{ frequency?: { interval_unit?: string; interval_count?: number }; pricing_scheme?: { fixed_price?: { value?: string; currency_code?: string } }; tenure_type?: string }> }>("/v1/billing/plans/" + encodeURIComponent(planId));
+  const cycle = plan.billing_cycles?.find((item) => item.tenure_type === "REGULAR");
+  const price = cycle?.pricing_scheme?.fixed_price;
+  if (plan.status !== "ACTIVE" || price?.currency_code !== "USD" || Number(price?.value) !== 99 || cycle?.frequency?.interval_unit !== "MONTH" || cycle?.frequency?.interval_count !== 1) throw new Error("The PayPal plan must be ACTIVE and exactly USD $99.00 billed every month.");
+  return { plan, cycle };
+}
 app.get("/api/paypal/config", async (_req: Request, res: Response) => {
   const planId = process.env.PAYPAL_PLAN_ID?.trim();
   const clientId = process.env.PAYPAL_CLIENT_ID?.trim();
@@ -887,23 +941,14 @@ app.get("/api/paypal/config", async (_req: Request, res: Response) => {
     return;
   }
   try {
-    const plan = await paypalRequest<{
-      id: string; name?: string; status?: string;
-      billing_cycles?: Array<{ frequency?: { interval_unit?: string; interval_count?: number }; pricing_scheme?: { fixed_price?: { value?: string; currency_code?: string } }; tenure_type?: string }>;
-    }>(`/v1/billing/plans/${encodeURIComponent(planId)}`);
-    const regularCycle = plan.billing_cycles?.find((cycle) => cycle.tenure_type === "REGULAR") || plan.billing_cycles?.[0];
-    const price = regularCycle?.pricing_scheme?.fixed_price;
-    if (price?.currency_code !== "USD" || !price?.value) {
-      res.status(409).json({ configured: false, error: "The selected PayPal plan must have a fixed USD recurring price." });
-      return;
-    }
+    const verified = await getVerifiedSylvaCorePayPalPlan(planId);
     res.json({
-      configured: plan.status === "ACTIVE",
+      configured: true,
       currency: "USD",
-      amount: price.value,
-      planName: plan.name || "SylvaCore subscription",
-      intervalUnit: regularCycle?.frequency?.interval_unit || "MONTH",
-      intervalCount: regularCycle?.frequency?.interval_count || 1,
+      amount: "99.00",
+      planName: verified.plan.name || "SylvaCore Pro",
+      intervalUnit: "MONTH",
+      intervalCount: 1,
       environment: process.env.PAYPAL_ENVIRONMENT === "live" ? "live" : "sandbox",
     });
   } catch (error) {
@@ -921,6 +966,7 @@ app.post("/api/paypal/subscriptions", async (req: Request, res: Response) => {
     return;
   }
   try {
+    await getVerifiedSylvaCorePayPalPlan(planId);
     const { getFirestore } = await import("firebase-admin/firestore");
     const existingSnapshot = await getFirestore(adminApp!).doc(`users/${identity.uid}/billing/paypal`).get();
     const existingStatus = String(existingSnapshot.data()?.status || "");
