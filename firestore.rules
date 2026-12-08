@@ -33,11 +33,11 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    // Admin access is provisioned out-of-band in the admins collection.
+    // Do not hard-code personal email addresses as authorization bypasses.
     function isAdmin() {
-      return isVerified() && (
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        request.auth.token.email == "chris.james378@gmail.com"
-      );
+      return isVerified()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
     function isValidUserProfile(data, userId) {
