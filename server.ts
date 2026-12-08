@@ -873,7 +873,7 @@ function getSupabaseConfig() {
   if (!url || !secretKey) return { url: null, secretKey: null, missing: [...(!url ? ["SUPABASE_URL"] : []), ...(!secretKey ? ["SUPABASE_SECRET_KEY"] : [])] };
   try { const parsed = new URL(url); if (parsed.protocol !== "https:" || !parsed.hostname.endsWith(".supabase.co")) return { url: null, secretKey: null, missing: [], error: "SUPABASE_URL must be a valid HTTPS Supabase project URL." }; }
   catch { return { url: null, secretKey: null, missing: [], error: "SUPABASE_URL is invalid." }; }
-  return { url: url.replace(/\\/$/, ""), secretKey, missing: [] as string[] };
+  return { url: url.endsWith("/") ? url.slice(0, -1) : url, secretKey, missing: [] as string[] };
 }
 async function supabaseRest(pathname: string, init: RequestInit = {}) {
   const config = getSupabaseConfig();
