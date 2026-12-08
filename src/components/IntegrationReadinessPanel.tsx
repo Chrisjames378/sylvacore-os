@@ -27,6 +27,7 @@ const PLUGINS: Plugin[] = [
   { id: "paypal", name: "PayPal", group: "Payments", purpose: "Verified USD $99/month recurring subscriptions and webhooks", state: "credential-gated", key: "PAYPAL_CLIENT_ID + PAYPAL_CLIENT_SECRET + PAYPAL_PLAN_ID + PAYPAL_WEBHOOK_ID" },
   { id: "linz", name: "LINZ Data Service", group: "Aotearoa geospatial", purpose: "Official WMTS aerial/topographic tiles and WFS parcels", state: "credential-gated", key: "LINZ_API_KEY" },
   { id: "geonet", name: "GeoNet", group: "Aotearoa geospatial", purpose: "Public earthquake feed", state: "live-adapter" },
+  { id: "open-meteo", name: "Open-Meteo", group: "Climate & resilience", purpose: "Three-day Aotearoa forecast with rainfall and wind indicators", state: "live-adapter" },
   { id: "opentopodata", name: "OpenTopoData", group: "Aotearoa geospatial", purpose: "NZDEM8m elevation lookup", state: "live-adapter" },
   { id: "basemaps", name: "OpenStreetMap / CARTO / Esri / OpenTopoMap", group: "Aotearoa geospatial", purpose: "Client-side map tile sources with attribution", state: "live-adapter" },
   { id: "metservice", name: "MetService", group: "Climate & resilience", purpose: "Official weather warnings and forecast data adapter", state: "planned", dependency: "Provider access and licensing review" },
@@ -45,7 +46,7 @@ const PLUGINS: Plugin[] = [
 const LABELS: Record<string, string> = {
   openai: "OpenAI Copilot", gemini: "Google Gemini", firebase: "Firebase Auth",
   supabase: "Supabase Postgres", paypal: "PayPal Subscriptions", linz: "LINZ Data Service",
-  geonet: "GeoNet", opentopodata: "OpenTopoData", basemaps: "Map tile providers",
+  geonet: "GeoNet", opentopodata: "OpenTopoData", basemaps: "Map tile providers", "open-meteo": "Open-Meteo forecast",
 };
 const humanize = (value: string) => value.replaceAll("_", " ");
 const stateLabel = (state: Plugin["state"]) => state === "live-adapter" ? "Adapter implemented" : state === "credential-gated" ? "Needs credentials / verification" : "Planned adapter";
