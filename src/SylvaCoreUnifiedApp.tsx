@@ -1192,7 +1192,7 @@ export default function SylvaCoreUnifiedApp() {
   );
 
   return (
-    <div className="min-h-screen bg-[#F6F8F6] text-[#101813] flex flex-col">
+    <div className="sylvacore-shell min-h-screen text-[#101813] flex flex-col">
       {/* Strict 3-Zone Top Bar Contract */}
       <header className="sticky top-0 z-30 bg-[#F6F8F6]/95 backdrop-blur-sm border-b border-[#DCE2DD]">
         <div className="max-w-[1360px] mx-auto px-6 h-16 flex items-center justify-between gap-8">
