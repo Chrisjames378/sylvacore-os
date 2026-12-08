@@ -1,6 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import type { Request, Response } from "express";
+import crypto from "node:crypto";
 import fs from "fs";
 import path from "path";
 import OpenAI from "openai";
@@ -772,6 +773,312 @@ app.post("/api/copilot", async (req: Request, res: Response) => {
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to reach OpenAI API.";
     console.error("OpenAI Bio-OS Copilot error:", message);
+    res.status(502).json({ error: message });
+  }
+});
+
+
+// PayPal Subscriptions (USD). Checkout is fail-closed until all server secrets are configured.
+let adminApp: import("firebase-admin/app").App | null = null;
+let paypalTokenCache: { token: string; expiresAt: number } | null = null;
+
+function getFirebaseAdminApp() {
+  if (adminApp) return adminApp;
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+  if (!raw) throw new Error("Firebase Admin service account is not configured.");
+  const serviceAccount = JSON.parse(raw) as {
+    project_id?: string; client_email?: string; private_key?: string;
+  };
+  if (!serviceAccount.project_id || !serviceAccount.client_email || !serviceAccount.private_key) {
+    throw new Error("Firebase Admin service account JSON is incomplete.");
+  }
+  const { cert, getApps, initializeApp } = requireFirebaseAdminApp();
+  adminApp = getApps().length
+    ? getApps()[0]
+    : initializeApp({ credential: cert(serviceAccount) });
+  return adminApp;
+}
+
+function requireFirebaseAdminApp() {
+  // Lazy imports keep the non-billing app paths independent of Firebase Admin initialization.
+  return {
+    cert: (value: object) => value,
+    getApps: () => [],
+    initializeApp: (options: object) => options as import("firebase-admin/app").App,
+  };
+}
+
+async function verifyFirebaseBearer(req: Request, res: Response): Promise<{ uid: string } | null> {
+  const authorization = req.headers.authorization || "";
+  const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+  if (!token) {
+    res.status(401).json({ error: "Sign in to manage a subscription." });
+    return null;
+  }
+  try {
+    const [{ getAuth: getAdminAuth }, { cert, getApps, initializeApp }] = await Promise.all([
+      import("firebase-admin/auth"),
+      import("firebase-admin/app"),
+    ]);
+    if (!adminApp) {
+      const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+      if (!raw) throw new Error("Firebase Admin service account is not configured.");
+      const serviceAccount = JSON.parse(raw) as {
+        project_id?: string; client_email?: string; private_key?: string;
+      };
+      if (!serviceAccount.project_id || !serviceAccount.client_email || !serviceAccount.private_key) {
+        throw new Error("Firebase Admin service account JSON is incomplete.");
+      }
+      adminApp = getApps().length ? getApps()[0] : initializeApp({ credential: cert(serviceAccount) });
+    }
+    const decoded = await getAdminAuth(adminApp).verifyIdToken(token, true);
+    return { uid: decoded.uid };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Authentication failed.";
+    if (message.includes("not configured")) {
+      res.status(503).json({ error: "Subscription authentication is not configured on this deployment." });
+    } else {
+      res.status(401).json({ error: "Your sign-in session is invalid or expired. Please sign in again." });
+    }
+    return null;
+  }
+}
+
+function paypalBaseUrl(): string {
+  return process.env.PAYPAL_ENVIRONMENT === "live"
+    ? "https://api-m.paypal.com"
+    : "https://api-m.sandbox.paypal.com";
+}
+
+async function getPayPalAccessToken(): Promise<string> {
+  const clientId = process.env.PAYPAL_CLIENT_ID?.trim();
+  const clientSecret = process.env.PAYPAL_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) throw new Error("PayPal API credentials are not configured.");
+  if (paypalTokenCache && paypalTokenCache.expiresAt > Date.now() + 60_000) {
+    return paypalTokenCache.token;
+  }
+  const credentials = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
+  const response = await fetch(`${paypalBaseUrl()}/v1/oauth2/token`, {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${credentials}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: "grant_type=client_credentials",
+  });
+  const payload = (await response.json()) as { access_token?: string; expires_in?: number; error_description?: string };
+  if (!response.ok || !payload.access_token) {
+    throw new Error(payload.error_description || `PayPal authentication failed (HTTP ${response.status}).`);
+  }
+  paypalTokenCache = {
+    token: payload.access_token,
+    expiresAt: Date.now() + Math.max(60, payload.expires_in || 300) * 1000,
+  };
+  return payload.access_token;
+}
+
+async function paypalRequest<T>(endpoint: string, init: RequestInit = {}): Promise<T> {
+  const accessToken = await getPayPalAccessToken();
+  const response = await fetch(`${paypalBaseUrl()}${endpoint}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+      ...(init.headers || {}),
+    },
+  });
+  const payload = (await response.json().catch(() => ({}))) as T & { message?: string; name?: string };
+  if (!response.ok) {
+    throw new Error(payload.message || payload.name || `PayPal request failed (HTTP ${response.status}).`);
+  }
+  return payload;
+}
+
+app.get("/api/paypal/config", async (_req: Request, res: Response) => {
+  const planId = process.env.PAYPAL_PLAN_ID?.trim();
+  const clientId = process.env.PAYPAL_CLIENT_ID?.trim();
+  const clientSecret = process.env.PAYPAL_CLIENT_SECRET?.trim();
+  const adminConfigured = Boolean(process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim());
+  if (!planId || !clientId || !clientSecret || !adminConfigured) {
+    res.json({
+      configured: false,
+      currency: "USD",
+      environment: process.env.PAYPAL_ENVIRONMENT === "live" ? "live" : "sandbox",
+      missing: [
+        ...(!planId ? ["PAYPAL_PLAN_ID"] : []),
+        ...(!clientId ? ["PAYPAL_CLIENT_ID"] : []),
+        ...(!clientSecret ? ["PAYPAL_CLIENT_SECRET"] : []),
+        ...(!adminConfigured ? ["FIREBASE_SERVICE_ACCOUNT_JSON"] : []),
+      ],
+    });
+    return;
+  }
+  try {
+    const plan = await paypalRequest<{
+      id: string; name?: string; status?: string;
+      billing_cycles?: Array<{ frequency?: { interval_unit?: string; interval_count?: number }; pricing_scheme?: { fixed_price?: { value?: string; currency_code?: string } }; tenure_type?: string }>;
+    }>(`/v1/billing/plans/${encodeURIComponent(planId)}`);
+    const regularCycle = plan.billing_cycles?.find((cycle) => cycle.tenure_type === "REGULAR") || plan.billing_cycles?.[0];
+    const price = regularCycle?.pricing_scheme?.fixed_price;
+    if (price?.currency_code !== "USD" || !price?.value) {
+      res.status(409).json({ configured: false, error: "The selected PayPal plan must have a fixed USD recurring price." });
+      return;
+    }
+    res.json({
+      configured: plan.status === "ACTIVE",
+      currency: "USD",
+      amount: price.value,
+      planName: plan.name || "SylvaCore subscription",
+      intervalUnit: regularCycle?.frequency?.interval_unit || "MONTH",
+      intervalCount: regularCycle?.frequency?.interval_count || 1,
+      environment: process.env.PAYPAL_ENVIRONMENT === "live" ? "live" : "sandbox",
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unable to verify the PayPal plan.";
+    res.status(502).json({ configured: false, currency: "USD", error: message });
+  }
+});
+
+app.post("/api/paypal/subscriptions", async (req: Request, res: Response) => {
+  const identity = await verifyFirebaseBearer(req, res);
+  if (!identity) return;
+  const planId = process.env.PAYPAL_PLAN_ID?.trim();
+  if (!planId || !process.env.PAYPAL_CLIENT_ID?.trim() || !process.env.PAYPAL_CLIENT_SECRET?.trim()) {
+    res.status(503).json({ error: "PayPal subscription billing is not configured." });
+    return;
+  }
+  try {
+    const origin = process.env.APP_URL?.trim() || `${req.protocol}://${req.get("host")}`;
+    const subscription = await paypalRequest<{
+      id: string; status?: string; links?: Array<{ rel: string; href: string }>;
+    }>("/v1/billing/subscriptions", {
+      method: "POST",
+      headers: { "PayPal-Request-Id": `sylvacore-${identity.uid}-${crypto.randomUUID()}` },
+      body: JSON.stringify({
+        plan_id: planId,
+        custom_id: identity.uid,
+        application_context: {
+          brand_name: "SylvaCore",
+          user_action: "SUBSCRIBE_NOW",
+          return_url: `${origin}/?paypal=success`,
+          cancel_url: `${origin}/?paypal=cancelled`,
+          shipping_preference: "NO_SHIPPING",
+        },
+      }),
+    });
+    const approvalUrl = subscription.links?.find((link) => link.rel === "approve")?.href;
+    if (!subscription.id || !approvalUrl) {
+      res.status(502).json({ error: "PayPal did not return an approval link." });
+      return;
+    }
+    res.status(201).json({ subscriptionId: subscription.id, approvalUrl, status: subscription.status || "APPROVAL_PENDING" });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Could not create the PayPal subscription.";
+    res.status(502).json({ error: message });
+  }
+});
+
+app.get("/api/paypal/subscriptions/:subscriptionId", async (req: Request, res: Response) => {
+  const identity = await verifyFirebaseBearer(req, res);
+  if (!identity) return;
+  const subscriptionId = String(req.params.subscriptionId || "");
+  if (!/^[A-Z0-9-]{8,64}$/i.test(subscriptionId)) {
+    res.status(400).json({ error: "Invalid PayPal subscription ID." });
+    return;
+  }
+  try {
+    const subscription = await paypalRequest<{
+      id: string; status?: string; custom_id?: string; plan_id?: string;
+      billing_info?: { next_billing_time?: string; last_payment?: { amount?: { value?: string; currency_code?: string } } };
+    }>(`/v1/billing/subscriptions/${encodeURIComponent(subscriptionId)}`);
+    if (subscription.custom_id !== identity.uid) {
+      res.status(403).json({ error: "This subscription does not belong to the signed-in account." });
+      return;
+    }
+    const [{ getAuth: _unused }, firestoreModule] = await Promise.all([
+      import("firebase-admin/auth"),
+      import("firebase-admin/firestore"),
+    ]);
+    void _unused;
+    const db = firestoreModule.getFirestore(adminApp!);
+    await db.doc(`users/${identity.uid}/billing/paypal`).set({
+      provider: "paypal",
+      subscriptionId: subscription.id,
+      status: subscription.status || "UNKNOWN",
+      currency: "USD",
+      planId: subscription.plan_id || planIdFallback(),
+      nextBillingTime: subscription.billing_info?.next_billing_time || null,
+      verifiedAt: new Date().toISOString(),
+    }, { merge: true });
+    res.json({
+      subscriptionId: subscription.id,
+      status: subscription.status || "UNKNOWN",
+      currency: "USD",
+      lastPayment: subscription.billing_info?.last_payment?.amount || null,
+      nextBillingTime: subscription.billing_info?.next_billing_time || null,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unable to verify subscription status.";
+    res.status(502).json({ error: message });
+  }
+});
+
+function planIdFallback(): string {
+  return process.env.PAYPAL_PLAN_ID?.trim() || "";
+}
+
+app.post("/api/paypal/webhook", async (req: Request, res: Response) => {
+  const webhookId = process.env.PAYPAL_WEBHOOK_ID?.trim();
+  if (!webhookId || !process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()) {
+    res.status(503).json({ error: "PayPal webhook verification is not configured." });
+    return;
+  }
+  try {
+    const verification = await paypalRequest<{ verification_status?: string }>("/v1/notifications/verify-webhook-signature", {
+      method: "POST",
+      body: JSON.stringify({
+        auth_algo: req.header("paypal-auth-algo"),
+        cert_url: req.header("paypal-cert-url"),
+        transmission_id: req.header("paypal-transmission-id"),
+        transmission_sig: req.header("paypal-transmission-sig"),
+        transmission_time: req.header("paypal-transmission-time"),
+        webhook_id: webhookId,
+        webhook_event: req.body,
+      }),
+    });
+    if (verification.verification_status !== "SUCCESS") {
+      res.status(400).json({ error: "PayPal webhook signature verification failed." });
+      return;
+    }
+    const event = req.body as {
+      event_type?: string;
+      resource?: { id?: string; custom_id?: string; status?: string };
+    };
+    const uid = event.resource?.custom_id;
+    if (uid && /^[A-Za-z0-9_-]{1,128}$/.test(uid) && event.resource?.id) {
+      const [{ cert, getApps, initializeApp }, firestoreModule] = await Promise.all([
+        import("firebase-admin/app"),
+        import("firebase-admin/firestore"),
+      ]);
+      if (!adminApp) {
+        const account = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON!) as {
+          project_id: string; client_email: string; private_key: string;
+        };
+        adminApp = getApps().length ? getApps()[0] : initializeApp({ credential: cert(account) });
+      }
+      const db = firestoreModule.getFirestore(adminApp);
+      await db.doc(`users/${uid}/billing/paypal`).set({
+        provider: "paypal",
+        subscriptionId: event.resource.id,
+        status: event.resource.status || event.event_type || "UPDATED",
+        currency: "USD",
+        lastWebhookEvent: event.event_type || "UNKNOWN",
+        verifiedAt: new Date().toISOString(),
+      }, { merge: true });
+    }
+    res.status(200).json({ received: true });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Webhook processing failed.";
     res.status(502).json({ error: message });
   }
 });
