@@ -21,7 +21,7 @@ Configure these Vercel variables for the SylvaCore preview branch first:
 - `SUPABASE_URL`: `https://bqnvltavpvgkydsikivw.supabase.co`.
 - `SUPABASE_SECRET_KEY`: the project's `sb_secret_...` key (or supported legacy `service_role` key), stored as an encrypted secret.
 
-The secret key is backend-only and is sent in the `apikey` header; modern `sb_secret_...` keys are not JWTs and must not be sent as `Authorization: Bearer`. The event table has RLS enabled and no browser policies; the server verifies the Firebase ID token and stamps the UID into every row. The API routes are `GET /api/supabase/status` and `POST /api/supabase/events`.
+The secret key is backend-only and is sent in the `apikey` header; modern `sb_secret_...` keys are not JWTs and must not be sent as `Authorization: Bearer`. The event table has RLS enabled and no browser policies; the server verifies the Firebase ID token and stamps the UID into every row. The API routes are `GET /api/supabase/status` and `POST /api/supabase/events`. Successful Firestore saves for scenarios, capital tranches, and ledger entries now emit best-effort event metadata to Supabase; Firestore remains the primary transactional source of truth. If Supabase is not configured, the core Firestore save still succeeds.
 
 ### PayPal recurring subscriptions
 The billing implementation uses PayPal Billing Subscriptions and rejects any plan that is not ACTIVE with a fixed price of exactly USD $99.00 billed monthly. Required encrypted Vercel variables:
