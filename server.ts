@@ -921,7 +921,22 @@ app.post("/api/paypal/subscriptions", async (req: Request, res: Response) => {
     return;
   }
   try {
-    const origin = process.env.APP_URL?.trim() || `${req.protocol}://${req.get("host")}`;
+    const configuredOrigin = process.env.APP_URL?.trim();
+    if (!configuredOrigin) {
+      res.status(503).json({ error: "APP_URL must be configured as the canonical HTTPS app URL before checkout." });
+      return;
+    }
+    let origin: string;
+    try {
+      const parsedOrigin = new URL(configuredOrigin);
+      if (parsedOrigin.protocol !== "https:" || parsedOrigin.pathname !== "/" || parsedOrigin.search || parsedOrigin.hash) {
+        throw new Error("APP_URL must be a clean HTTPS origin.");
+      }
+      origin = parsedOrigin.origin;
+    } catch {
+      res.status(503).json({ error: "APP_URL must be a valid HTTPS origin." });
+      return;
+    }
     const subscription = await paypalRequest<{
       id: string; status?: string; links?: Array<{ rel: string; href: string }>;
     }>("/v1/billing/subscriptions", {
