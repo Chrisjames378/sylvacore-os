@@ -42,6 +42,10 @@ Routes: `GET /api/paypal/config`, authenticated `POST /api/paypal/subscriptions`
 ### LINZ geospatial services
 Set `LINZ_API_KEY` as an encrypted server-side variable to enable official LINZ WMTS tiles and WFS primary parcel lookups. Without it, open basemap providers and NZTM2000/Topo50 calculations remain available.
 
+### Weather, GeoNet, OpenTopoData, and basemaps
+- `GET /api/aotearoa/weather?lat=<NZ_LAT>&lon=<NZ_LON>` returns a three-day forecast in `Pacific/Auckland`, including daily min/max temperature, precipitation probability and amount, and maximum wind speed.
+- Weather data is sourced from the public Open-Meteo forecast API; requests are restricted to New Zealand coordinates, bounded by a five-second timeout, and cached for 15 minutes at the edge. No API key is required. Provider outages return a controlled `502` response rather than fabricated forecast data.
+
 ### GeoNet, OpenTopoData, and basemaps
 - `GET /api/aotearoa/geonet` retrieves the public GeoNet earthquake feed on demand.
 - `GET /api/linz/site-dossier` uses OpenTopoData's public NZDEM8m endpoint for elevation and LINZ WFS when a LINZ key is configured.
