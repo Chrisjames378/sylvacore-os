@@ -65,3 +65,26 @@ Required server-side secrets:
 The app exposes `GET /api/paypal/config`, authenticated `POST /api/paypal/subscriptions`, authenticated `GET /api/paypal/subscriptions/:subscriptionId`, and signature-verified `POST /api/paypal/webhook`. The subscription is associated with the verified Firebase UID; client-supplied user IDs are not trusted. The plan's PayPal configuration is authoritative for amount and billing interval, and the UI only displays a plan after the server confirms it is active and denominated in USD.
 
 Start in Sandbox. Register webhook events for subscription activation, cancellation, suspension, expiry, and payment failure. Do not set `PAYPAL_ENVIRONMENT=live` or expose production checkout until the live PayPal account, plan, webhook, legal disclosures, and real end-to-end tests are approved. Never commit PayPal credentials or Firebase Admin JSON.
+
+
+### PayPal Live subscription — SylvaCore Pro
+The checkout API refuses plans that are not ACTIVE, fixed-price USD $99.00, and recurring once per month. Configure a Live PayPal REST app and create the matching active monthly plan. Set `PAYPAL_ENVIRONMENT=live`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_PLAN_ID`, and `PAYPAL_WEBHOOK_ID` in Vercel encrypted environment variables. Keep Sandbox credentials separate. Firebase Admin credentials and `APP_URL` remain required. Live charges occur only after a signed-in customer approves checkout on PayPal. Never commit credentials.
+
+### Supabase Postgres integration
+SylvaCore retains Firebase sign-in as its identity boundary and connects to Supabase from the server only. Configure `SUPABASE_URL` and `SUPABASE_SECRET_KEY` as encrypted Vercel variables; never expose the secret key in browser variables. Every inserted row is scoped to the verified Firebase UID. Install this table in the Supabase project selected for SylvaCore:
+
+```sql
+create table if not exists public.sylvacore_workspace_events (
+  id uuid primary key default gen_random_uuid(),
+  user_id text not null,
+  event_type text not null check (event_type in ('integration_test', 'workspace_snapshot', 'scenario_saved', 'scan_completed')),
+  payload jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists sylvacore_workspace_events_user_created_idx on public.sylvacore_workspace_events (user_id, created_at desc);
+alter table public.sylvacore_workspace_events enable row level security;
+revoke all on public.sylvacore_workspace_events from anon, authenticated;
+grant select, insert on public.sylvacore_workspace_events to service_role;
+```
+
+The API routes `GET /api/supabase/status` and `POST /api/supabase/events` require verified Firebase ID tokens. RLS is enabled with no direct browser policies; server writes use the Supabase secret key after checking the Firebase identity. Apply the SQL only to the Supabase project selected for SylvaCore, not an unrelated application's database.
