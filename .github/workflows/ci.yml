@@ -33,6 +33,8 @@ jobs:
             git commit -m "chore: reconcile Bun lockfile"
             git push
           fi
+      - name: Security regression guardrails
+        run: bun run test:security
       - name: Type-check
         run: bun run lint
       - name: Build production assets
