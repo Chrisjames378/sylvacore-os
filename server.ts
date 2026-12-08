@@ -879,8 +879,10 @@ async function supabaseRest(pathname: string, init: RequestInit = {}) {
   const config = getSupabaseConfig();
   if (!config.url || !config.secretKey) throw new Error(config.error || "Supabase server credentials are not configured.");
   const headers = new Headers(init.headers);
+  // Supabase sb_secret_* keys are sent only in apikey; they are not JWTs.
+  // Do not mirror them into Authorization: Bearer (reserved for user access tokens).
   headers.set("apikey", config.secretKey);
-  headers.set("Authorization", "Bearer " + config.secretKey);
+  headers.delete("Authorization");
   headers.set("Content-Type", "application/json");
   return fetch(config.url + "/rest/v1/" + pathname, { ...init, headers });
 }
