@@ -2464,7 +2464,7 @@ export default function SylvaCoreUnifiedApp() {
               </div>
             </section>
 
-            <PayPalSubscriptionPanel user={user} authReady={authReady} />
+            <PayPalSubscriptionPanel user={user} authReady={authReady} onSignIn={handleSignIn} />
 
             {/* Section 3: Institutional Financial Integration, Capital Tranches & Ledger */}
             <FinancialIntegrationPanel
