@@ -853,13 +853,12 @@ async function getPayPalAccessToken(): Promise<string> {
 
 async function paypalRequest<T>(endpoint: string, init: RequestInit = {}): Promise<T> {
   const accessToken = await getPayPalAccessToken();
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", `Bearer ${accessToken}`);
+  headers.set("Content-Type", "application/json");
   const response = await fetch(`${paypalBaseUrl()}${endpoint}`, {
     ...init,
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-      ...(init.headers || {}),
-    },
+    headers,
   });
   const payload = (await response.json().catch(() => ({}))) as T & { message?: string; name?: string };
   if (!response.ok) {
