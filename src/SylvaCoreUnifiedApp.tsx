@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   ArrowUpRight,
@@ -41,11 +41,26 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { auth, db, googleProvider, handleFirestoreError, OperationType, testFirestoreConnection } from "./firebase";
-import { AotearoaSiteMap } from "./components/AotearoaSiteMap";
-import { FinancialIntegrationPanel } from "./components/FinancialIntegrationPanel";
-import { PayPalSubscriptionPanel } from "./components/PayPalSubscriptionPanel";
-import { SupabaseIntegrationPanel } from "./components/SupabaseIntegrationPanel";
-import { IntegrationReadinessPanel } from "./components/IntegrationReadinessPanel";
+const AotearoaSiteMap = lazy(() =>
+  import("./components/AotearoaSiteMap").then((module) => ({ default: module.AotearoaSiteMap }))
+);
+const FinancialIntegrationPanel = lazy(() =>
+  import("./components/FinancialIntegrationPanel").then((module) => ({ default: module.FinancialIntegrationPanel }))
+);
+const PayPalSubscriptionPanel = lazy(() =>
+  import("./components/PayPalSubscriptionPanel").then((module) => ({ default: module.PayPalSubscriptionPanel }))
+);
+const SupabaseIntegrationPanel = lazy(() =>
+  import("./components/SupabaseIntegrationPanel").then((module) => ({ default: module.SupabaseIntegrationPanel }))
+);
+const IntegrationReadinessPanel = lazy(() =>
+  import("./components/IntegrationReadinessPanel").then((module) => ({ default: module.IntegrationReadinessPanel }))
+);
+const PANEL_FALLBACK = (
+  <div className="rounded-xl border border-[#DCE2DD] bg-white/80 p-6 text-sm text-[#526358]" role="status">
+    Loading SylvaCore module…
+  </div>
+);
 import {
   CRISIS_PROFILES,
   CURRENCY_CONFIG,
@@ -1618,12 +1633,14 @@ export default function SylvaCoreUnifiedApp() {
               </div>
 
               {/* Aotearoa Multi-Basemap Geospatial Map + LINZ Survey & Live GeoNet Feed */}
-              <AotearoaSiteMap
-                selectedPillarId={selectedPillarId}
-                onSelectPillar={(pid) => setSelectedPillarId(pid)}
-                basemapId={mapBasemap}
-                onChangeBasemap={(bid) => setMapBasemap(bid)}
-              />
+              <Suspense fallback={PANEL_FALLBACK}>
+                <AotearoaSiteMap
+                  selectedPillarId={selectedPillarId}
+                  onSelectPillar={(pid) => setSelectedPillarId(pid)}
+                  basemapId={mapBasemap}
+                  onChangeBasemap={(bid) => setMapBasemap(bid)}
+                />
+              </Suspense>
             </section>
 
             {/* Section 2: December 2026 NZ ETS (NZU) & 50-Year ROI Engine */}
@@ -2521,12 +2538,15 @@ export default function SylvaCoreUnifiedApp() {
               </div>
             </section>
 
-            <PayPalSubscriptionPanel user={user} authReady={authReady} onSignIn={handleSignIn} />
-            <SupabaseIntegrationPanel user={user} authReady={authReady} onSignIn={handleSignIn} />
-            <IntegrationReadinessPanel />
+            <Suspense fallback={PANEL_FALLBACK}>
+              <PayPalSubscriptionPanel user={user} authReady={authReady} onSignIn={handleSignIn} />
+              <SupabaseIntegrationPanel user={user} authReady={authReady} onSignIn={handleSignIn} />
+              <IntegrationReadinessPanel />
+            </Suspense>
 
             {/* Section 3: Institutional Financial Integration, Capital Tranches & Ledger */}
-            <FinancialIntegrationPanel
+            <Suspense fallback={PANEL_FALLBACK}>
+              <FinancialIntegrationPanel
               user={user}
               authReady={authReady}
               onSignIn={handleSignIn}
@@ -2552,7 +2572,8 @@ export default function SylvaCoreUnifiedApp() {
               onAddLedgerTx={handleAddLedgerTx}
               onSettleLedgerTx={handleSettleLedgerTx}
               onDeleteLedgerTx={handleDeleteLedgerTx}
-            />
+              />
+            </Suspense>
           </div>
         ) : (
           /* MODE 2: LIVE 12-AGENT NEURO-SYMBOLIC BIO-OS & COMPOUNDING CRISIS COMMAND BUS */
