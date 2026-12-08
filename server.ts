@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import fs from "fs";
 import path from "path";
 import OpenAI from "openai";
+import { GoogleGenAI } from "@google/genai";
 import type {
   ChatCompletionMessageParam,
   ChatCompletionTool,
@@ -312,6 +313,7 @@ app.get("/api/integrations/status", (_req: Request, res: Response) => {
     timestamp: new Date().toISOString(),
     integrations: {
       openai: { configured: openAiConfigured, mode: "server-side copilot", status: openAiConfigured ? "configured" : "needs_credentials" },
+      gemini: { configured: Boolean(process.env.GEMINI_API_KEY?.trim()), mode: "text-only Copilot fallback when OpenAI keys are absent", status: process.env.GEMINI_API_KEY?.trim() ? "configured" : "optional_key_missing" },
       firebase: { configured: Boolean(process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()), mode: "Google sign-in token verification and billing identity", status: process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim() ? "configured" : "needs_credentials" },
       supabase: { configured: Boolean(supabase.url && supabase.secretKey), urlConfigured: Boolean(process.env.SUPABASE_URL?.trim()), secretConfigured: Boolean(process.env.SUPABASE_SECRET_KEY?.trim()), mode: "server-side Postgres persistence", status: supabase.url && supabase.secretKey ? "configured" : "needs_credentials" },
       paypal: { configured: paypalConfigured, environment: process.env.PAYPAL_ENVIRONMENT === "live" ? "live" : "sandbox", planConfigured: Boolean(process.env.PAYPAL_PLAN_ID?.trim()), mode: "USD 99 monthly recurring billing", status: paypalConfigured ? "configured_pending_live_plan_verification" : "needs_credentials_or_plan" },
@@ -652,15 +654,6 @@ app.post("/api/copilot", async (req: Request, res: Response) => {
     return;
   }
 
-  const primaryKey = process.env.OPENAI_API_KEY?.trim();
-  const fallbackKey = process.env.OPENAI_API_KEY_FALLBACK?.trim();
-  if (!primaryKey && !fallbackKey) {
-    res.status(503).json({
-      error: "OPENAI_API_KEY is not configured on the server. Add OPENAI_API_KEY in Settings > Secrets.",
-    });
-    return;
-  }
-
   const body = (req.body || {}) as CopilotRequestBody;
   const query = typeof body.query === "string" ? body.query.trim() : "";
   if (!query || query.length > 2000) {
@@ -668,6 +661,58 @@ app.post("/api/copilot", async (req: Request, res: Response) => {
       error: "Please provide a prompt between 1 and 2,000 characters.",
     });
     return;
+  }
+
+  const primaryKey = process.env.OPENAI_API_KEY?.trim();
+  const fallbackKey = process.env.OPENAI_API_KEY_FALLBACK?.trim();
+  if (!primaryKey && !fallbackKey) {
+    const geminiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!geminiKey) {
+      res.status(503).json({
+        error: "Configure OPENAI_API_KEY or GEMINI_API_KEY in the server's encrypted environment variables.",
+      });
+      return;
+    }
+    const startedAt = Date.now();
+    try {
+      const gemini = new GoogleGenAI({ apiKey: geminiKey });
+      const history = Array.isArray(body.history)
+        ? body.history.slice(-8).filter((item) =>
+            item && (item.role === "user" || item.role === "assistant") &&
+            typeof item.content === "string" && item.content.trim().length > 0
+          ).map((item) => `${item.role}: ${item.content!.trim().slice(0, 1500)}`).join("\\n")
+        : "";
+      const prompt = [
+        "You are the SylvaCore Bio-OS Architect Copilot, a senior Aotearoa ecological systems and project-finance engineer.",
+        "Help with NZ ETS modeling, Waikato hydrology, phytomining, LINZ geospatial siting, and the 12-agent Bio-OS.",
+        "You are running as the Gemini fallback provider. Give clear engineering guidance. Do not claim to have executed UI actions or changed application state; this fallback is text-only.",
+        history ? `Recent conversation:\\n${history}` : "",
+        `Live application context:\\n${JSON.stringify(body.context ?? {}, null, 2)}`,
+        `Operator query:\\n${query}`,
+      ].filter(Boolean).join("\\n\\n");
+      const result = await gemini.models.generateContent({
+        model: process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash",
+        contents: prompt,
+      });
+      const answer = result.text?.trim();
+      if (!answer) throw new Error("Gemini returned an empty response.");
+      sessionRequests += 1;
+      res.json({
+        answer,
+        actions: [],
+        model: process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash",
+        provider: "google",
+        usage: null,
+        latencyMs: Date.now() - startedAt,
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Failed to reach Gemini API.";
+      console.error("Gemini fallback Copilot error:", message);
+      res.status(502).json({ error: message });
+      return;
+    }
   }
 
   const requestedModel = typeof body.model === "string" ? body.model : "gpt-4o";
