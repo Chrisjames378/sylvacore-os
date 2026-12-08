@@ -34,7 +34,7 @@ const PLUGINS: Plugin[] = [
   { id: "google-maps", name: "Google Maps Platform", group: "Mapping & routing", purpose: "Places, routing and geocoding", state: "planned", key: "GOOGLE_MAPS_API_KEY" },
   { id: "github", name: "GitHub", group: "Developer operations", purpose: "Repository, issue and deployment evidence links", state: "planned", key: "GITHUB_APP_PRIVATE_KEY / GITHUB_APP_ID" },
   { id: "sentry", name: "Sentry", group: "Observability", purpose: "Error monitoring and release health", state: "planned", key: "SENTRY_DSN" },
-  { id: "posthog", name: "PostHog", group: "Observability", purpose: "Privacy-conscious product analytics and feature flags", state: "planned", key: "POSTHOG_KEY" },
+  { id: "posthog", name: "PostHog", group: "Observability", purpose: "Consent-gated server-side product events", state: "credential-gated", key: "POSTHOG_PROJECT_API_KEY" },
   { id: "resend", name: "Resend", group: "Messaging", purpose: "Transactional email and verified domain delivery", state: "planned", key: "RESEND_API_KEY" },
   { id: "twilio", name: "Twilio", group: "Messaging", purpose: "SMS alert delivery with consent and rate controls", state: "planned", key: "TWILIO_ACCOUNT_SID + TWILIO_AUTH_TOKEN" },
   { id: "cloudflare", name: "Cloudflare", group: "Infrastructure", purpose: "Edge security, DNS and object storage integration", state: "planned", key: "CLOUDFLARE_API_TOKEN" },
