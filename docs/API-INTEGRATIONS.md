@@ -73,3 +73,6 @@ After the latest feature-branch Preview deployment is READY and the Preview acce
 - `VERCEL_AUTOMATION_BYPASS_SECRET`: optional Vercel Preview bypass secret, if required by the project's Deployment Protection configuration.
 
 The smoke runner performs GET-only checks for health/readiness, integration metadata, AI status, LINZ status, the three-day NZ weather adapter, authenticated Supabase status, and the USD $99/month PayPal Sandbox plan. It does not create PayPal checkout sessions, charge a customer, or write Supabase test events. A passing result verifies only the exact Preview deployment and credentials tested.
+
+
+For the canonical list of credential names, secret classification, Preview setup order and providers that must not receive unused keys, see [API Credential Register](./API-CREDENTIAL-REGISTER.md).
