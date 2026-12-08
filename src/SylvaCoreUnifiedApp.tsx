@@ -790,6 +790,28 @@ export default function SylvaCoreUnifiedApp() {
     await signOut(auth);
   };
 
+  const recordSupabaseEvent = async (
+    eventType: "scenario_saved" | "workspace_snapshot",
+    payload: Record<string, unknown>
+  ) => {
+    if (!user) return;
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch("/api/supabase/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ eventType, payload }),
+      });
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error || `Supabase event mirror failed (HTTP ${response.status}).`);
+      }
+    } catch (error) {
+      // Firestore remains the primary transactional store; telemetry mirroring is best-effort.
+      console.warn("SylvaCore Supabase event mirror unavailable:", error);
+    }
+  };
+
   const handleSaveScenario = async (name: string) => {
     const payload: Omit<SavedScenarioDoc, "id"> = {
       ownerId: user?.uid ?? "draft",
@@ -817,10 +839,16 @@ export default function SylvaCoreUnifiedApp() {
 
     const colPath = `users/${user.uid}/scenarios`;
     try {
-      await addDoc(collection(db, colPath), {
+      const savedScenario = await addDoc(collection(db, colPath), {
         ...payload,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
+      });
+      await recordSupabaseEvent("scenario_saved", {
+        scenarioId: savedScenario.id,
+        scenarioName: payload.name,
+        hectares: payload.hectares,
+        activePluginCount: payload.activePluginIds.length,
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, colPath);
@@ -876,12 +904,18 @@ export default function SylvaCoreUnifiedApp() {
     }
     const colPath = `users/${user.uid}/tranches`;
     try {
-      await addDoc(collection(db, colPath), {
+      const createdTranche = await addDoc(collection(db, colPath), {
         ownerId: user.uid,
         ...input,
         status: "committed",
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
+      });
+      await recordSupabaseEvent("workspace_snapshot", {
+        entity: "capital_tranche",
+        operation: "created",
+        recordId: createdTranche.id,
+        instrument: input.instrument,
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, colPath);
@@ -943,12 +977,19 @@ export default function SylvaCoreUnifiedApp() {
     }
     const colPath = `users/${user.uid}/ledger`;
     try {
-      await addDoc(collection(db, colPath), {
+      const createdLedgerEntry = await addDoc(collection(db, colPath), {
         ownerId: user.uid,
         ...input,
         status: "pending",
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
+      });
+      await recordSupabaseEvent("workspace_snapshot", {
+        entity: "ledger_entry",
+        operation: "created",
+        recordId: createdLedgerEntry.id,
+        stream: input.stream,
+        direction: input.direction,
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, colPath);
