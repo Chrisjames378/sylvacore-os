@@ -282,17 +282,21 @@ app.get("/api/health", (_req: Request, res: Response) => {
 app.get("/api/health/ready", (_req: Request, res: Response) => {
   const primaryOpenAiConfigured = Boolean(process.env.OPENAI_API_KEY?.trim());
   const fallbackOpenAiConfigured = Boolean(process.env.OPENAI_API_KEY_FALLBACK?.trim());
+  const geminiConfigured = Boolean(process.env.GEMINI_API_KEY?.trim());
   const linzConfigured = Boolean(process.env.LINZ_API_KEY?.trim());
   const openAiReady = primaryOpenAiConfigured || fallbackOpenAiConfigured;
+  const aiReady = openAiReady || geminiConfigured;
 
-  res.status(openAiReady ? 200 : 503).json({
-    ok: openAiReady,
+  res.status(aiReady ? 200 : 503).json({
+    ok: aiReady,
     service: "sylvacore-bio-os",
     checks: {
       api: "ok",
-      openai: openAiReady ? "configured" : "missing",
+      ai: aiReady ? "configured" : "missing",
+      openai: openAiReady ? "configured" : "not-configured",
       openaiPrimary: primaryOpenAiConfigured,
       openaiFallback: fallbackOpenAiConfigured,
+      gemini: geminiConfigured ? "configured" : "not-configured",
       linz: linzConfigured ? "configured" : "optional-not-configured",
       geonet: "public-upstream-on-demand",
     },
@@ -328,12 +332,15 @@ app.get("/api/integrations/status", (_req: Request, res: Response) => {
 app.get("/api/ai/status", (req: Request, res: Response) => {
   const primary = process.env.OPENAI_API_KEY?.trim();
   const fallback = process.env.OPENAI_API_KEY_FALLBACK?.trim();
+  const geminiConfigured = Boolean(process.env.GEMINI_API_KEY?.trim());
+  const openAiConfigured = Boolean(primary || fallback);
   const ip = req.ip || "local";
   res.json({
-    provider: "openai",
-    configured: Boolean(primary || fallback),
+    provider: openAiConfigured ? "openai" : geminiConfigured ? "google-gemini" : "openai",
+    configured: openAiConfigured || geminiConfigured,
     primaryConfigured: Boolean(primary),
     fallbackConfigured: Boolean(fallback),
+    geminiConfigured,
     keyFingerprint: getMaskedKeyFingerprint(primary),
     orgConfigured: Boolean(process.env.OPENAI_ORG_ID?.trim()),
     projectConfigured: Boolean(process.env.OPENAI_PROJECT_ID?.trim()),
