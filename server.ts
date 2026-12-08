@@ -276,13 +276,36 @@ app.get("/api/health", (_req: Request, res: Response) => {
   res.json({ ok: true, service: "sylvacore-bio-os" });
 });
 
+// Readiness is intentionally metadata-only: never return secret values or full credentials.
+app.get("/api/health/ready", (_req: Request, res: Response) => {
+  const primaryOpenAiConfigured = Boolean(process.env.OPENAI_API_KEY?.trim());
+  const fallbackOpenAiConfigured = Boolean(process.env.OPENAI_API_KEY_FALLBACK?.trim());
+  const linzConfigured = Boolean(process.env.LINZ_API_KEY?.trim());
+  const openAiReady = primaryOpenAiConfigured || fallbackOpenAiConfigured;
+
+  res.status(openAiReady ? 200 : 503).json({
+    ok: openAiReady,
+    service: "sylvacore-bio-os",
+    checks: {
+      api: "ok",
+      openai: openAiReady ? "configured" : "missing",
+      openaiPrimary: primaryOpenAiConfigured,
+      openaiFallback: fallbackOpenAiConfigured,
+      linz: linzConfigured ? "configured" : "optional-not-configured",
+      geonet: "public-upstream-on-demand",
+    },
+    timestamp: new Date().toISOString(),
+  });
+});
+
 app.get("/api/ai/status", (req: Request, res: Response) => {
   const primary = process.env.OPENAI_API_KEY?.trim();
   const fallback = process.env.OPENAI_API_KEY_FALLBACK?.trim();
   const ip = req.ip || "local";
   res.json({
     provider: "openai",
-    configured: Boolean(primary),
+    configured: Boolean(primary || fallback),
+    primaryConfigured: Boolean(primary),
     fallbackConfigured: Boolean(fallback),
     keyFingerprint: getMaskedKeyFingerprint(primary),
     orgConfigured: Boolean(process.env.OPENAI_ORG_ID?.trim()),
@@ -765,7 +788,7 @@ async function startServer() {
     const distDir = path.resolve(process.cwd(), "dist");
     if (fs.existsSync(distDir)) {
       app.use(express.static(distDir));
-      app.get("*splat", (_req: Request, res: Response) => {
+      app.get("*", (_req: Request, res: Response) => {
         res.sendFile(path.join(distDir, "index.html"));
       });
     }
