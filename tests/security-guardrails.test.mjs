@@ -73,3 +73,20 @@ test("PayPal plan is fail-closed to an active USD 99 monthly subscription", () =
   assert.match(verifier, /Number\(price\?\.value\) !== 99/);
   assert.match(verifier, /interval_unit !== "MONTH"/);
 });
+
+test("AI provider fallback is explicit and Gemini cannot claim UI actions", () => {
+  const route = server.slice(server.indexOf('app.post("/api/copilot"'), server.indexOf("// PayPal Subscriptions"));
+  assert.match(route, /OPENAI_API_KEY/);
+  assert.match(route, /OPENAI_API_KEY_FALLBACK/);
+  assert.match(route, /GEMINI_API_KEY/);
+  assert.match(route, /new GoogleGenAI/);
+  assert.match(route, /actions: \[\]/);
+  assert.match(route, /text-only/);
+});
+
+test("LINZ site dossier is NZ-bounded and external elevation lookup has a timeout", () => {
+  const route = server.slice(server.indexOf('app.get("/api/linz/site-dossier"'), server.indexOf("async function runOpenAiWithFailover"));
+  assert.match(route, /lat < -48\.0/);
+  assert.match(route, /lon < 165\.0/);
+  assert.match(route, /setTimeout\(\(\) => elevController\.abort\(\), 3200\)/);
+});
