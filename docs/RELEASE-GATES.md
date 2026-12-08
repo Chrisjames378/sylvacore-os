@@ -1,0 +1,43 @@
+# SylvaCore OS release gates
+
+This checklist is the source of truth for deciding whether SylvaCore is ready for a production release. A green TypeScript check or frontend build is necessary but is not sufficient.
+
+## Current verified state
+
+- [x] Feature work is isolated on `chore/api-readiness-hardening`.
+- [x] GitHub Actions CI passes on the current head commit: dependency install, TypeScript check, and Vite production build.
+- [x] Latest deployed Preview commit `93737846324401b56d7bab262648a51da0d860da` reached Vercel `READY`.
+- [x] Preview SSO remains enabled.
+- [x] Supabase workspace-events table has RLS enabled and direct anon/authenticated table grants are absent.
+- [x] Weather adapter validates New Zealand coordinates, applies a timeout, and uses bounded shared caching.
+- [x] PostHog capture is consent-gated and derives identity from a verified Firebase token.
+- [x] PayPal checkout is fail-closed unless the server verifies an active USD 99.00 monthly plan.
+- [x] Map, financial, PayPal, Supabase, and integration-readiness panels are lazy-loaded.
+
+## Blocked or not yet verified
+
+- [ ] Deploy the current head `f84bce922d937d44ea7a555da65714f4e76f31c5` to Preview. Vercel rejected the deployment because the team's daily deployment-build quota was exhausted.
+- [ ] Authenticate to Preview and verify `/`, `/api/health`, `/api/health/ready`, and `/api/integrations/status`. External checks currently stop at Preview SSO.
+- [ ] Run Firebase Google sign-in, ID-token verification, Firestore read/write, and workspace-isolation tests with a dedicated test identity.
+- [ ] Add encrypted Preview `SUPABASE_SECRET_KEY`; then test authenticated Supabase status and event insert/read using a non-production test workspace.
+- [ ] Add encrypted Preview Firebase Admin credentials and verify token validation, expiry, revoked-token handling, and UID ownership.
+- [ ] Test OpenAI primary, OpenAI fallback, Gemini fallback, provider timeout, rate limiting, and malformed upstream responses.
+- [ ] Test PayPal Sandbox plan verification, create-subscription, approval return, cancellation, duplicate prevention, webhook signature verification, and replay/idempotency behavior.
+- [ ] Keep PayPal Live disabled until Sandbox tests pass and the owner explicitly approves live credentials and launch.
+- [ ] Add encrypted Preview PostHog key and verify consent-off sends nothing and consent-on accepts only allowlisted events.
+- [ ] Test LINZ with a Preview key; test GeoNet, Open-Meteo, and elevation endpoints against live public upstreams, including timeout and malformed-response cases.
+- [ ] Run browser end-to-end tests for navigation, mobile layout, lazy-panel loading, map controls, saved scenarios, ledger/tranche workflows, and accessible keyboard navigation.
+- [ ] Run dependency/security audit and verify no secret values are present in client bundles, logs, source maps, or API responses.
+- [ ] Reconcile `bun.lock` with `package.json` (including `firebase-admin`) and restore frozen lockfile installation in CI.
+- [ ] Review the remaining large initial JavaScript chunk and confirm real-device performance on a mid-range Android device.
+
+## Release rules
+
+1. Do not merge the draft PR or change production while any required gate above is incomplete.
+2. Do not disable Preview SSO to make automated checks pass. Use an authenticated test session or an approved test-only access method.
+3. Never commit API keys, Firebase service-account JSON, PayPal secrets, or Supabase secret keys. Store them as encrypted Vercel environment variables, scoped to Preview while testing.
+4. Do not use production customer data for integration tests. Use dedicated test accounts and isolated workspaces.
+5. Treat provider status as configuration metadata, not proof of a successful upstream transaction.
+6. A deployment is complete only when the exact intended commit is Vercel `READY` and the authenticated runtime, integration, and end-to-end checks pass.
+7. Live payments require explicit owner approval after Sandbox verification.
+
