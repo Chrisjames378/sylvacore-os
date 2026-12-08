@@ -25,7 +25,7 @@ function intervalLabel(unit = "MONTH", count = 1) {
   return count === 1 ? label : `${count} ${label}s`;
 }
 
-export function PayPalSubscriptionPanel({ user, authReady }: { user: User | null; authReady: boolean }) {
+export function PayPalSubscriptionPanel({ user, authReady, onSignIn }: { user: User | null; authReady: boolean; onSignIn: () => Promise<void> }) {
   const [config, setConfig] = useState<BillingConfig | null>(null);
   const [subscription, setSubscription] = useState<SubscriptionStatus | null>(null);
   const [loading, setLoading] = useState(false);
@@ -121,9 +121,9 @@ export function PayPalSubscriptionPanel({ user, authReady }: { user: User | null
           )}
           <div className="mt-2 text-xs text-[#6B7D72]">Cancel and manage recurring payments in your PayPal account.</div>
         </div>
-        <button type="button" onClick={startSubscription} disabled={loading || !config?.configured || !user}
+        <button type="button" onClick={startSubscription} disabled={loading || !config?.configured || (!user && !authReady)} onClick={user ? startSubscription : onSignIn}
           className="rounded-lg bg-[#0D6E4E] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#09583D] disabled:cursor-not-allowed disabled:opacity-45">
-          {loading ? "Connecting…" : user ? "Subscribe with PayPal" : "Sign in to subscribe"}
+          {loading ? "Connecting…" : user ? "Subscribe with PayPal" : "Sign in with Google"}
         </button>
       </div>
       {!user && authReady && <p className="text-xs text-[#8A5B16]">Google sign-in is required so the subscription is securely linked to your SylvaCore account.</p>}
