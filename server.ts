@@ -324,6 +324,7 @@ app.get("/api/integrations/status", (_req: Request, res: Response) => {
       linz: { configured: Boolean(process.env.LINZ_API_KEY?.trim()), mode: "WMTS/WFS geospatial services", status: process.env.LINZ_API_KEY?.trim() ? "configured" : "optional_key_missing" },
       posthog: { configured: Boolean(process.env.POSTHOG_PROJECT_API_KEY?.trim()), mode: "consent-gated server-side product events", status: process.env.POSTHOG_PROJECT_API_KEY?.trim() ? "configured_pending_event_test" : "optional_key_missing" },
       geonet: { configured: true, mode: "public earthquake feed", status: "available_on_demand" },
+      openMeteo: { configured: true, mode: "Aotearoa 3-day forecast and weather alerts via public forecast API", status: "available_on_demand" },
       opentopodata: { configured: true, mode: "public NZDEM elevation lookup", status: "available_on_demand" },
       basemaps: { configured: true, mode: "OpenStreetMap/CARTO/Esri/OpenTopoMap public tile providers", status: "available_client_side" }
     }
@@ -597,6 +598,74 @@ app.get("/api/aotearoa/geonet", async (_req: Request, res: Response) => {
     clearTimeout(timer);
     const message = err instanceof Error ? err.message : "Failed to reach GeoNet API.";
     res.status(502).json({ error: message });
+  }
+});
+
+// Aotearoa weather adapter. Public Open-Meteo forecast data; no credential required.
+app.get("/api/aotearoa/weather", async (req: Request, res: Response) => {
+  const lat = Number(req.query.lat);
+  const lon = Number(req.query.lon);
+  if (
+    !Number.isFinite(lat) || !Number.isFinite(lon) ||
+    lat < -48 || lat > -33 || lon < 165 || lon > 180
+  ) {
+    res.status(400).json({ error: "Provide valid latitude and longitude within Aotearoa New Zealand." });
+    return;
+  }
+  const url = new URL("https://api.open-meteo.com/v1/forecast");
+  url.searchParams.set("latitude", String(lat));
+  url.searchParams.set("longitude", String(lon));
+  url.searchParams.set("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max");
+  url.searchParams.set("timezone", "Pacific/Auckland");
+  url.searchParams.set("forecast_days", "3");
+  url.searchParams.set("wind_speed_unit", "kmh");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const upstream = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: "application/json" },
+    });
+    clearTimeout(timer);
+    if (!upstream.ok) {
+      res.status(502).json({ error: "Weather provider is temporarily unavailable." });
+      return;
+    }
+    const data = await upstream.json() as {
+      timezone?: string;
+      daily?: {
+        time?: string[];
+        weather_code?: number[];
+        temperature_2m_max?: number[];
+        temperature_2m_min?: number[];
+        precipitation_probability_max?: number[];
+        precipitation_sum?: number[];
+        wind_speed_10m_max?: number[];
+      };
+    };
+    const daily = data.daily;
+    if (!daily || !Array.isArray(daily.time) || daily.time.length !== 3) {
+      res.status(502).json({ error: "Weather provider returned an incomplete forecast." });
+      return;
+    }
+    res.setHeader("Cache-Control", "public, s-maxage=900, stale-while-revalidate=1800");
+    res.json({
+      source: "Open-Meteo",
+      timezone: data.timezone || "Pacific/Auckland",
+      fetchedAt: new Date().toISOString(),
+      forecast: daily.time.map((date, index) => ({
+        date,
+        weatherCode: daily.weather_code?.[index] ?? null,
+        temperatureMaxC: daily.temperature_2m_max?.[index] ?? null,
+        temperatureMinC: daily.temperature_2m_min?.[index] ?? null,
+        precipitationProbabilityMaxPct: daily.precipitation_probability_max?.[index] ?? null,
+        precipitationMm: daily.precipitation_sum?.[index] ?? null,
+        windSpeedMaxKmh: daily.wind_speed_10m_max?.[index] ?? null,
+      })),
+    });
+  } catch {
+    clearTimeout(timer);
+    res.status(502).json({ error: "Weather provider timed out or could not be reached." });
   }
 });
 
