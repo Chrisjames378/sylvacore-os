@@ -949,7 +949,7 @@ async function verifyFirebaseBearer(req: Request, res: Response): Promise<{ uid:
       if (!serviceAccount.project_id || !serviceAccount.client_email || !serviceAccount.private_key) {
         throw new Error("Firebase Admin service account JSON is incomplete.");
       }
-      adminApp = getApps().length ? getApps()[0] : initializeApp({ credential: cert(serviceAccount) });
+      adminApp = getApps().length ? getApps()[0] : initializeApp({ credential: cert({ projectId: serviceAccount.project_id, clientEmail: serviceAccount.client_email, privateKey: serviceAccount.private_key }) });
     }
     const decoded = await getAdminAuth(adminApp).verifyIdToken(token, true);
     return { uid: decoded.uid };
@@ -1327,7 +1327,7 @@ app.post("/api/paypal/webhook", async (req: Request, res: Response) => {
         const account = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON!) as {
           project_id: string; client_email: string; private_key: string;
         };
-        adminApp = getApps().length ? getApps()[0] : initializeApp({ credential: cert(account) });
+        adminApp = getApps().length ? getApps()[0] : initializeApp({ credential: cert({ projectId: account.project_id, clientEmail: account.client_email, privateKey: account.private_key }) });
       }
       const db = firestoreModule.getFirestore(adminApp);
       await db.doc(`users/${uid}/billing/paypal`).set({
