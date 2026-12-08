@@ -16,6 +16,17 @@ const app = express();
 
 app.use(express.json({ limit: "1mb" }));
 
+// Baseline browser security headers for API and SPA responses.
+// Keep OAuth popup compatibility and avoid a restrictive CSP until the
+// production asset policy has been verified against every external integration.
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(self)");
+  next();
+});
+
 type OpenAiModelId = "gpt-4o" | "gpt-4o-mini" | "o3-mini";
 const ALLOWED_OPENAI_MODELS: OpenAiModelId[] = ["gpt-4o", "gpt-4o-mini", "o3-mini"];
 const RATE_LIMIT_PER_MIN = 30;
