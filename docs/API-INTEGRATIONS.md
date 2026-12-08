@@ -1,0 +1,52 @@
+# SylvaCore OS API & integration setup
+
+This repository is designed to run as a Node.js/Express service that serves the Vite-built React app and its `/api/*` endpoints. Configure credentials in the deployment provider's encrypted environment-variable/secret settings, not in source files, browser storage, or commits.
+
+## Required for the full live feature set
+
+### OpenAI Copilot
+Set `OPENAI_API_KEY` in the deployment environment. The optional `OPENAI_API_KEY_FALLBACK` enables secondary-key failover. `OPENAI_ORG_ID` and `OPENAI_PROJECT_ID` are optional scoping values.
+
+The Copilot is served by `POST /api/copilot`; the browser calls the server and never receives the key. The available model allowlist is defined in `server.ts`. The server reports only whether a key is configured and a masked fingerprint.
+
+### Firebase Authentication and Firestore
+The browser Firebase Web App configuration is read from `firebase-applet-config.json`. Web API keys in Firebase client configuration are identifiers, not service-account secrets; protect the project with Firebase Security Rules, authorized domains, and API-key restrictions where supported.
+
+In Firebase Console:
+1. Confirm the configured project and Firestore database exist.
+2. Enable Google as an Authentication sign-in provider.
+3. Add the production and preview hostnames under Authentication authorized domains.
+4. Deploy the repository's `firestore.rules` and verify owner-only access with two separate test accounts.
+5. Confirm the configured Firestore database ID exists and the app has read/write access under those rules.
+
+Never commit Firebase Admin SDK service-account JSON or private keys. There is no Firebase Admin SDK backend integration in the current code.
+
+## Optional integrations
+
+### LINZ
+Set `LINZ_API_KEY` server-side to enable official LINZ WMTS basemap tiles and WFS primary-parcel lookups. Without it, the map uses its configured open-data fallbacks. Use a key with only the access required by the LINZ services this app calls.
+
+### GeoNet and elevation
+The current GeoNet earthquake and OpenTopoData elevation integrations use public upstream endpoints and do not require keys in this codebase. They are fetched server-side with request timeouts.
+
+### Mapping providers
+OpenStreetMap, CARTO, Esri World Imagery, and OpenTopoMap are currently configured as direct tile sources in the browser. Review each provider's usage policy, attribution, rate limits, and production suitability before high-volume use. No private provider key is currently consumed by these integrations.
+
+## Environment setup
+
+Copy `.env.example` into your deployment provider's environment settings and fill only the values you actually have. Do not commit a populated `.env` file. The repository's `.gitignore` excludes `.env*` while explicitly allowing `.env.example`.
+
+For local development, install dependencies and run `npm run dev`. For production, run `npm run build` followed by `npm start` with the runtime environment configured. The server listens on `PORT` (default 3000).
+
+## Health checks
+
+- `GET /api/health`: process-level liveness.
+- `GET /api/health/ready`: readiness metadata. HTTP 200 means at least one OpenAI key is configured; HTTP 503 means Copilot credentials are not configured. LINZ is optional and reported separately.
+- `GET /api/ai/status`: OpenAI configuration status, masked key fingerprint, allowed models, and in-memory usage counters.
+- `GET /api/linz/status`: LINZ configuration status.
+
+These endpoints never return credential values. A successful health response does not prove that third-party credentials are valid; run a real authenticated request and inspect provider responses after deployment.
+
+## Not configured by the current application
+
+Do not add unused keys just because an SDK happens to be installed. The current runtime does not yet implement Gemini, Google Maps, PayPal, Stripe, Twilio, SendGrid, or a Firebase Admin backend. Add those credentials only alongside a reviewed server-side feature that consumes them.
