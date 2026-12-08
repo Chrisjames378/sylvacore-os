@@ -1288,6 +1288,7 @@ app.post("/api/paypal/subscriptions", async (req: Request, res: Response) => {
     const message = error instanceof Error ? error.message : "Could not create the PayPal subscription.";
     res.status(502).json({ error: message });
   }
+});
 
 app.get("/api/paypal/subscriptions/current", async (req: Request, res: Response) => {
   const identity = await verifyFirebaseBearer(req, res);
