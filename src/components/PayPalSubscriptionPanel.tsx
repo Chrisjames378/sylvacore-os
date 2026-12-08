@@ -70,6 +70,9 @@ export function PayPalSubscriptionPanel({ user, authReady, onSignIn }: { user: U
 
   useEffect(() => { void loadConfig(); }, [loadConfig]);
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("paypal") === "cancelled") {
+      setMessage("Checkout was cancelled. No subscription was started.");
+    }
     if (!authReady || !user) return;
     const params = new URLSearchParams(window.location.search);
     if (params.has("subscription_id")) { void verifyReturnedSubscription(); return; }
@@ -80,13 +83,6 @@ export function PayPalSubscriptionPanel({ user, authReady, onSignIn }: { user: U
       .catch(() => undefined);
     return () => { active = false; };
   }, [authReady, user, verifyReturnedSubscription]);
-  useEffect(() => {
-    if (authReady && user) void verifyReturnedSubscription();
-    if (new URLSearchParams(window.location.search).get("paypal") === "cancelled") {
-      setMessage("Checkout was cancelled. No subscription was started.");
-    }
-  }, [authReady, user, verifyReturnedSubscription]);
-
   const startSubscription = async () => {
     if (!user) {
       setMessage("Sign in with Google before starting a subscription.");
