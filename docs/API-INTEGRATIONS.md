@@ -8,6 +8,7 @@ SylvaCore runs as a Node.js/Express service behind Vercel serverless routing. Al
 - `POST /api/copilot`: server-side OpenAI Chat Completions with an allowlisted model set and optional primary/fallback API-key failover.
 - `GET /api/ai/status`: reports configuration metadata, masked key fingerprint, allowed models, rate limits, and process-local usage counters.
 - Required: `OPENAI_API_KEY`. Optional: `OPENAI_API_KEY_FALLBACK`, `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID`.
+- Optional Gemini fallback: set `GEMINI_API_KEY` (and optionally `GEMINI_MODEL`, default `gemini-2.5-flash`). When no OpenAI key is configured, `POST /api/copilot` uses Gemini for text responses. This fallback does not execute OpenAI function tools or claim to change UI state. The integration readiness endpoint reports Gemini configuration separately.
 
 ### Firebase Authentication and billing identity
 The browser Firebase Web App configuration is read from `firebase-applet-config.json`. Enable Google sign-in and add both production and preview hostnames to Firebase Authentication's authorized domains. Deploy and test `firestore.rules` with two distinct accounts.
@@ -52,4 +53,4 @@ Set `LINZ_API_KEY` as an encrypted server-side variable to enable official LINZ 
 5. Test PayPal in Sandbox with a signed webhook before separately enabling Live credentials and the active USD $99/month plan.
 6. Only promote to production after the preview build, API checks, authenticated persistence, and payment lifecycle tests pass and production changes are explicitly approved.
 
-Do not add unused API keys just because an SDK is installed. This codebase does not currently implement Gemini, Google Maps APIs, Stripe, Twilio, or SendGrid. Add each only with a reviewed server-side feature that actually consumes it.
+Do not add unused API keys just because an SDK is installed. This codebase does not currently implement Google Maps APIs, Stripe, Twilio, or SendGrid. Add each only with a reviewed server-side feature that actually consumes it.
