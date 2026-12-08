@@ -782,32 +782,6 @@ app.post("/api/copilot", async (req: Request, res: Response) => {
 let adminApp: import("firebase-admin/app").App | null = null;
 let paypalTokenCache: { token: string; expiresAt: number } | null = null;
 
-function getFirebaseAdminApp() {
-  if (adminApp) return adminApp;
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
-  if (!raw) throw new Error("Firebase Admin service account is not configured.");
-  const serviceAccount = JSON.parse(raw) as {
-    project_id?: string; client_email?: string; private_key?: string;
-  };
-  if (!serviceAccount.project_id || !serviceAccount.client_email || !serviceAccount.private_key) {
-    throw new Error("Firebase Admin service account JSON is incomplete.");
-  }
-  const { cert, getApps, initializeApp } = requireFirebaseAdminApp();
-  adminApp = getApps().length
-    ? getApps()[0]
-    : initializeApp({ credential: cert(serviceAccount) });
-  return adminApp;
-}
-
-function requireFirebaseAdminApp() {
-  // Lazy imports keep the non-billing app paths independent of Firebase Admin initialization.
-  return {
-    cert: (value: object) => value,
-    getApps: () => [],
-    initializeApp: (options: object) => options as import("firebase-admin/app").App,
-  };
-}
-
 async function verifyFirebaseBearer(req: Request, res: Response): Promise<{ uid: string } | null> {
   const authorization = req.headers.authorization || "";
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
