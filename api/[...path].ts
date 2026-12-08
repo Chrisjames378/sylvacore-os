@@ -1,4 +1,4 @@
-import app from "../server";
+import app from "../server.js";
 
 // Let Express parse JSON request bodies itself.
 export const config = {
