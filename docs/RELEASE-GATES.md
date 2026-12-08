@@ -5,7 +5,7 @@ This checklist is the source of truth for deciding whether SylvaCore is ready fo
 ## Current verified state
 
 - [x] Feature work is isolated on `chore/api-readiness-hardening`.
-- [x] GitHub Actions CI passes on the current head commit: dependency install, TypeScript check, and Vite production build.
+- [x] GitHub Actions CI run #50 passed on commit `8dceaede6f67e6cf67cdd19c08207ccd72a38cff`: dependency install, TypeScript check, and Vite production build.
 - [x] Latest deployed Preview commit `93737846324401b56d7bab262648a51da0d860da` reached Vercel `READY`.
 - [x] Preview SSO remains enabled.
 - [x] Supabase workspace-events table has RLS enabled and direct anon/authenticated table grants are absent.
@@ -13,12 +13,14 @@ This checklist is the source of truth for deciding whether SylvaCore is ready fo
 - [x] PostHog capture is consent-gated and derives identity from a verified Firebase token.
 - [x] PayPal checkout is fail-closed unless the server verifies an active USD 99.00 monthly plan.
 - [x] Map, financial, PayPal, Supabase, and integration-readiness panels are lazy-loaded.
+- [x] Removed the hard-coded personal-email administrator bypass from Firestore rules; administrator access now requires an out-of-band `admins/{uid}` record and a verified account.
 
 ## Blocked or not yet verified
 
-- [ ] Deploy the current head `f84bce922d937d44ea7a555da65714f4e76f31c5` to Preview. Vercel rejected the deployment because the team's daily deployment-build quota was exhausted.
+- [ ] Deploy the current feature-branch head to Preview. Vercel rejected the previous deployment attempt because the team's daily deployment-build quota was exhausted.
 - [ ] Authenticate to Preview and verify `/`, `/api/health`, `/api/health/ready`, and `/api/integrations/status`. External checks currently stop at Preview SSO.
-- [ ] Run Firebase Google sign-in, ID-token verification, Firestore read/write, and workspace-isolation tests with a dedicated test identity.
+- [ ] Provision the intended administrator UID in `admins/{uid}` through a trusted Firebase Admin SDK/Console workflow; Firestore client rules intentionally cannot self-provision administrator records.
+- [ ] Run Firebase Google sign-in, ID-token verification, Firestore read/write, administrator authorization, and workspace-isolation tests with dedicated test identities.
 - [ ] Add encrypted Preview `SUPABASE_SECRET_KEY`; then test authenticated Supabase status and event insert/read using a non-production test workspace.
 - [ ] Add encrypted Preview Firebase Admin credentials and verify token validation, expiry, revoked-token handling, and UID ownership.
 - [ ] Test OpenAI primary, OpenAI fallback, Gemini fallback, provider timeout, rate limiting, and malformed upstream responses.
